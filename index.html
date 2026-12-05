@@ -122,18 +122,18 @@
       100% { transform: translateX(-50%); }
     }
 
-    /* Short & Animated Unpaid User Popup */
+    /* Animated Unpaid User Popup */
     @keyframes avpPopBounce {
-      0% { opacity: 0; transform: scale(0.84) translateY(18px); }
+      0% { opacity: 0; transform: scale(0.84) translateY(16px); }
       70% { opacity: 1; transform: scale(1.03) translateY(-2px); }
       100% { opacity: 1; transform: scale(1) translateY(0); }
     }
     @keyframes avpGoldPulse {
-      0%, 100% { box-shadow: 0 0 20px rgba(250, 204, 21, 0.25), 0 18px 45px rgba(0, 0, 0, 0.85); }
-      50% { box-shadow: 0 0 36px rgba(250, 204, 21, 0.55), 0 18px 45px rgba(0, 0, 0, 0.9); }
+      0%, 100% { box-shadow: 0 0 22px rgba(250, 204, 21, 0.25), 0 18px 45px rgba(0, 0, 0, 0.85); }
+      50% { box-shadow: 0 0 38px rgba(250, 204, 21, 0.55), 0 18px 45px rgba(0, 0, 0, 0.92); }
     }
     #unpaid-guide-modal.avp-open #unpaid-guide-card {
-      animation: avpPopBounce 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards, avpGoldPulse 2.4s ease-in-out infinite;
+      animation: avpPopBounce 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards, avpGoldPulse 2.4s ease-in-out infinite;
     }
   </style>
 </head>
@@ -141,7 +141,7 @@
 
   <canvas id="global-golden-candles"></canvas>
 
-  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[410px] pointer-events-none flex flex-col gap-2"></div>
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] w-[92%] max-w-[410px] pointer-events-none flex flex-col gap-2"></div>
 
   <!-- ========================================================= -->
   <!-- 1. MANDATORY REGISTRATION / LOGIN SCREEN                  -->
@@ -602,34 +602,6 @@
       </button>
     </nav>
 
-    <!-- Short Animated Popup For Logged-In Users Without Deposit -->
-    <div id="unpaid-guide-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div id="unpaid-guide-card" class="w-full max-w-[355px] billionaire-glass rounded-3xl p-4 border border-yellow-400/60 text-center space-y-3 relative">
-        <button type="button" onclick="closeUnpaidGuideModal()" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/10 text-yellow-200 text-xs flex items-center justify-center">✕</button>
-        <div class="text-2xl">👑</div>
-        <div>
-          <h3 class="text-base font-extrabold gold-text">Join Channel & Deposit</h3>
-          <p class="text-[11px] text-yellow-100/85 mt-1 leading-relaxed">
-            Pehle hamara official Telegram channel <strong>@AurexVaultOfficial</strong> join karein aur Binance se <strong>$10 Min USDT</strong> deposit kar ke <strong>2 Lucky Spins</strong> paayein!
-          </p>
-        </div>
-        <div class="bg-black/60 border border-yellow-400/25 rounded-2xl p-3 text-left text-[11px] text-yellow-100/90 space-y-1">
-          <p>1️⃣ <strong>Deposit</strong> kholein &amp; <strong>TRC20</strong> ya <strong>BEP20</strong> chunein</p>
-          <p>2️⃣ Binance se USDT bhej kar <strong>TxID + Order ID</strong> screenshot upload karein</p>
-        </div>
-        <div class="space-y-2 pt-0.5">
-          <a href="https://t.me/AurexVaultOfficial" target="_blank" rel="noopener noreferrer"
-             class="block w-full py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs shine-sweep">
-            📢 Join @AurexVaultOfficial
-          </a>
-          <button type="button" onclick="goToDepositFromPopup()"
-                  class="w-full py-2.5 rounded-xl bg-yellow-400/15 border border-yellow-400/45 text-yellow-200 font-bold text-xs">
-            Deposit Now ($10 Min) →
-          </button>
-        </div>
-      </div>
-    </div>
-
     <div id="withdraw-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div class="w-full max-w-[390px] billionaire-glass rounded-3xl p-5 border border-yellow-400/45 space-y-4 relative">
         <button onclick="closeWithdrawModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-yellow-200 flex items-center justify-center">✕</button>
@@ -681,6 +653,34 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- Top-Level Centered Animated Popup For Logged-In Unpaid Users -->
+  <div id="unpaid-guide-modal" class="hidden fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="unpaid-guide-card" class="w-full max-w-[355px] billionaire-glass rounded-3xl p-4 border border-yellow-400/60 text-center space-y-3 relative">
+      <button type="button" onclick="closeUnpaidGuideModal()" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/10 text-yellow-200 text-xs flex items-center justify-center">✕</button>
+      <div class="text-2xl">👑</div>
+      <div>
+        <h3 class="text-base font-extrabold gold-text">Join Channel &amp; Deposit</h3>
+        <p class="text-[11px] text-yellow-100/85 mt-1 leading-relaxed">
+          Join our official channel <strong>@AurexVaultOfficial</strong> and deposit <strong>$10 Min USDT</strong> via Binance to unlock <strong>2 Lucky Spins</strong>!
+        </p>
+      </div>
+      <div class="bg-black/60 border border-yellow-400/25 rounded-2xl p-3 text-left text-[11px] text-yellow-100/90 space-y-1">
+        <p>1️⃣ Open <strong>Deposit</strong> &amp; select <strong>TRC20</strong> or <strong>BEP20</strong></p>
+        <p>2️⃣ Send USDT from Binance &amp; upload <strong>TxID + Order ID</strong> screenshot</p>
+      </div>
+      <div class="space-y-2 pt-0.5">
+        <a href="https://t.me/AurexVaultOfficial" target="_blank" rel="noopener noreferrer"
+           class="block w-full py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs shine-sweep">
+          📢 Join @AurexVaultOfficial
+        </a>
+        <button type="button" onclick="goToDepositFromPopup()"
+                class="w-full py-2.5 rounded-xl bg-yellow-400/15 border border-yellow-400/45 text-yellow-200 font-bold text-xs">
+          Deposit Now ($10 Min) →
+        </button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -797,6 +797,8 @@
       const modal = document.getElementById('unpaid-guide-modal');
       if (!modal) return;
       modal.classList.remove('hidden');
+      modal.classList.remove('avp-open');
+      void modal.offsetWidth;
       modal.classList.add('avp-open');
     }
 
@@ -821,7 +823,7 @@
       const sessionKey = `avp_unpaid_seen_${state.userUid}`;
       if (forceShow || !sessionStorage.getItem(sessionKey)) {
         sessionStorage.setItem(sessionKey, '1');
-        setTimeout(openUnpaidGuideModal, 250);
+        setTimeout(openUnpaidGuideModal, 120);
       }
     }
 
@@ -871,6 +873,7 @@
     function enterDashboardUI() {
       document.getElementById('auth-gate-screen').classList.add('hidden');
       document.getElementById('main-app-shell').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'instant' });
       updateUI();
     }
 
@@ -979,7 +982,7 @@
         if (!state.hasDeposited) {
           spinHint.textContent = '🔒 Deposit required to spin • Reward requires active VIP plan';
         } else if (state.vipLevel <= 0) {
-          spinHint.textContent = '⚠️ Pehle apna VIP plan active karein — Reward sirf Active Plan par balance mein aayega';
+          spinHint.textContent = '⚠️ Activate your VIP plan first — Spin reward credits on an active plan';
         } else {
           spinHint.textContent = '✓ Unlocked: Depositor & Active Plan verified (Max $1.00 per spin)';
         }
@@ -1162,7 +1165,7 @@
 
     async function playLuckySpin() {
       if (!state.hasDeposited) {
-        showToast('Lucky Spin sirf depositors ke liye hai — pehle deposit karein!', 'info');
+        showToast('Lucky Spin is available after your first deposit!', 'info');
         switchTab('deposit');
         return;
       }
@@ -1200,7 +1203,7 @@
       if (state.vipLevel <= 0) {
         state.pendingSpinReward = Number((state.pendingSpinReward + reward).toFixed(2));
         updateUI();
-        showToast(`Won +${formatUSD(reward)} — Pehle apna VIP plan active karein!`, 'info');
+        showToast(`Won +${formatUSD(reward)} — Activate a VIP plan to credit!`, 'info');
       } else {
         showToast(`✦ Won +${formatUSD(reward)} added to balance!`);
       }
