@@ -121,6 +121,20 @@
       0% { transform: translateX(0%); }
       100% { transform: translateX(-50%); }
     }
+
+    /* Short & Animated Unpaid User Popup */
+    @keyframes avpPopBounce {
+      0% { opacity: 0; transform: scale(0.84) translateY(18px); }
+      70% { opacity: 1; transform: scale(1.03) translateY(-2px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes avpGoldPulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(250, 204, 21, 0.25), 0 18px 45px rgba(0, 0, 0, 0.85); }
+      50% { box-shadow: 0 0 36px rgba(250, 204, 21, 0.55), 0 18px 45px rgba(0, 0, 0, 0.9); }
+    }
+    #unpaid-guide-modal.avp-open #unpaid-guide-card {
+      animation: avpPopBounce 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards, avpGoldPulse 2.4s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="min-h-screen flex justify-center items-start sm:py-3 relative">
@@ -588,6 +602,34 @@
       </button>
     </nav>
 
+    <!-- Short Animated Popup For Logged-In Users Without Deposit -->
+    <div id="unpaid-guide-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div id="unpaid-guide-card" class="w-full max-w-[355px] billionaire-glass rounded-3xl p-4 border border-yellow-400/60 text-center space-y-3 relative">
+        <button type="button" onclick="closeUnpaidGuideModal()" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/10 text-yellow-200 text-xs flex items-center justify-center">✕</button>
+        <div class="text-2xl">👑</div>
+        <div>
+          <h3 class="text-base font-extrabold gold-text">Join Channel & Deposit</h3>
+          <p class="text-[11px] text-yellow-100/85 mt-1 leading-relaxed">
+            Pehle hamara official Telegram channel <strong>@AurexVaultOfficial</strong> join karein aur Binance se <strong>$10 Min USDT</strong> deposit kar ke <strong>2 Lucky Spins</strong> paayein!
+          </p>
+        </div>
+        <div class="bg-black/60 border border-yellow-400/25 rounded-2xl p-3 text-left text-[11px] text-yellow-100/90 space-y-1">
+          <p>1️⃣ <strong>Deposit</strong> kholein &amp; <strong>TRC20</strong> ya <strong>BEP20</strong> chunein</p>
+          <p>2️⃣ Binance se USDT bhej kar <strong>TxID + Order ID</strong> screenshot upload karein</p>
+        </div>
+        <div class="space-y-2 pt-0.5">
+          <a href="https://t.me/AurexVaultOfficial" target="_blank" rel="noopener noreferrer"
+             class="block w-full py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs shine-sweep">
+            📢 Join @AurexVaultOfficial
+          </a>
+          <button type="button" onclick="goToDepositFromPopup()"
+                  class="w-full py-2.5 rounded-xl bg-yellow-400/15 border border-yellow-400/45 text-yellow-200 font-bold text-xs">
+            Deposit Now ($10 Min) →
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div id="withdraw-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div class="w-full max-w-[390px] billionaire-glass rounded-3xl p-5 border border-yellow-400/45 space-y-4 relative">
         <button onclick="closeWithdrawModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-yellow-200 flex items-center justify-center">✕</button>
@@ -711,7 +753,6 @@
       } catch (e) {}
     }
 
-    // Har button / tab / link click par sound
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('button, a, select, [role="tab"]');
       if (btn) {
@@ -752,7 +793,39 @@
       }
     }
 
-    function applyServerSnapshot(data) {
+    function openUnpaidGuideModal() {
+      const modal = document.getElementById('unpaid-guide-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('avp-open');
+    }
+
+    function closeUnpaidGuideModal() {
+      const modal = document.getElementById('unpaid-guide-modal');
+      if (!modal) return;
+      modal.classList.remove('avp-open');
+      modal.classList.add('hidden');
+    }
+
+    function goToDepositFromPopup() {
+      closeUnpaidGuideModal();
+      switchTab('deposit');
+    }
+
+    function triggerUnpaidPopupIfNeeded(forceShow = false) {
+      if (!state.loggedIn) return;
+      if (state.hasDeposited) {
+        closeUnpaidGuideModal();
+        return;
+      }
+      const sessionKey = `avp_unpaid_seen_${state.userUid}`;
+      if (forceShow || !sessionStorage.getItem(sessionKey)) {
+        sessionStorage.setItem(sessionKey, '1');
+        setTimeout(openUnpaidGuideModal, 250);
+      }
+    }
+
+    function applyServerSnapshot(data, isFreshAuth = false) {
       if (data.token) {
         state.authToken = data.token;
         localStorage.setItem('aurex_token', data.token);
@@ -792,6 +865,7 @@
         }
       }
       enterDashboardUI();
+      triggerUnpaidPopupIfNeeded(isFreshAuth);
     }
 
     function enterDashboardUI() {
@@ -801,6 +875,7 @@
     }
 
     function logoutUser() {
+      sessionStorage.clear();
       localStorage.removeItem('aurex_user_session');
       localStorage.removeItem('aurex_token');
       location.reload();
@@ -825,7 +900,7 @@
         return;
       }
       playChimeSound(880, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, true);
       showToast(`Welcome ${fullName}! Vault active.`);
     }
 
@@ -846,7 +921,7 @@
         return;
       }
       playChimeSound(820, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, true);
       showToast('Vault unlocked!');
     }
 
@@ -858,7 +933,7 @@
           });
           if (profRes.ok) {
             const profData = await profRes.json();
-            applyServerSnapshot(profData);
+            applyServerSnapshot(profData, false);
             return;
           }
         }
@@ -870,7 +945,7 @@
         });
         if (!res.ok) return;
         const data = await res.json();
-        applyServerSnapshot(data);
+        applyServerSnapshot(data, false);
       } catch (err) {}
     }
 
