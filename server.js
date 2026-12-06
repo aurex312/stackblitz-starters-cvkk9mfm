@@ -4,608 +4,1068 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-const STORE_PATH = path.join(__dirname, 'aurex_store.json');
+const PORT = Number(process.env.PORT || 3000);
+const ADMIN_SECRET = process.env.ADMIN_SECRET || 'AUREX-ADMIN-2026';
+const TOKEN_SECRET = process.env.TOKEN_SECRET || 'AUREX-VAULT-TOKEN-SECRET-2026';
+const USD_TO_PKR = Number(process.env.USD_TO_PKR || 280);
 
-app.use(express.json({ limit: '25mb' }));
-app.use(express.static(__dirname));
+// Persistent storage directory: Railway Volume (/data) or DATA_DIR env variable
+const DATA_DIR = process.env.DATA_DIR || (fs.existsSync('/data') ? '/data' : __dirname);
+const STORE_FILE = path.join(DATA_DIR, 'aurex_data.json');
 
+const DEFAULT_VIP_PLANS = [
+  { level: 1, name: 'VIP 1 • Micro Scalper', amount: 5, days: 20, daily_return: 0.42, min_invites: 0 },
+  { level: 2, name: 'VIP 2 • Bronze Node', amount: 25, days: 20, daily_return: 2.25, min_invites: 0 },
+  { level: 3, name: 'VIP 3 • Silver Pulse', amount: 50, days: 20, daily_return: 4.75, min_invites: 0 },
+  { level: 4, name: 'VIP 4 • Gold Matrix', amount: 100, days: 20, daily_return: 10.0, min_invites: 0 },
+  { level: 5, name: 'VIP 5 • Platinum Pro', amount: 250, days: 25, daily_return: 26.5, min_invites: 0 },
+  { level: 6, name: 'VIP 6 • Diamond Syndicate', amount: 500, days: 30, daily_return: 58.0, min_invites: 3 },
+  { level: 7, name: 'VIP 7 • Emerald Whale', amount: 1000, days: 30, daily_return: 122.0, min_invites: 3 },
+  { level: 8, name: 'VIP 8 • Sovereign Vault', amount: 2500, days: 30, daily_return: 320.0, min_invites: 3 },
+  { level: 9, name: 'VIP 9 • Imperial Apex', amount: 5000, days: 30, daily_return: 680.0, min_invites: 3 }
+];
+
+// First Priority: NayaPay (03256098796 • sooba khan), followed by TRC20 and BEP20
 const DEFAULT_WALLETS = {
-  NAYAPAY: process.env.WALLET_NAYAPAY || '03256098796 • SOOBA KHAN',
+  PRIORITY_METHOD: 'NAYAPAY',
+  NAYAPAY_NUMBER: process.env.NAYAPAY_NUMBER || '03256098796',
+  NAYAPAY_TITLE: process.env.NAYAPAY_TITLE || 'sooba khan',
   TRC20: process.env.WALLET_TRC20 || 'TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9',
   BEP20: process.env.WALLET_BEP20 || '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa'
 };
 
-const VIP_PLANS = [
-  { level: 1, name: 'VIP 1 • Micro Scalper', price: 5, days: 20, daily: 0.42, requiresInvites: 0 },
-  { level: 2, name: 'VIP 2 • Bronze Node', price: 25, days: 20, daily: 2.25, requiresInvites: 0 },
-  { level: 3, name: 'VIP 3 • Silver Pulse', price: 50, days: 20, daily: 4.75, requiresInvites: 0 },
-  { level: 4, name: 'VIP 4 • Gold Matrix', price: 100, days: 20, daily: 10.00, requiresInvites: 0 },
-  { level: 5, name: 'VIP 5 • Platinum Pro', price: 250, days: 25, daily: 26.50, requiresInvites: 0 },
-  { level: 6, name: 'VIP 6 • Diamond Syndicate', price: 500, days: 30, daily: 58.00, requiresInvites: 3 },
-  { level: 7, name: 'VIP 7 • Emerald Whale', price: 1000, days: 30, daily: 122.00, requiresInvites: 3 },
-  { level: 8, name: 'VIP 8 • Sovereign Vault', price: 2500, days: 30, daily: 320.00, requiresInvites: 3 },
-  { level: 9, name: 'VIP 9 • Imperial Apex', price: 5000, days: 30, daily: 680.00, requiresInvites: 3 }
-];
+const TELEGRAM_CONFIG = {
+  channel: process.env.TG_CHANNEL || 'https://t.me/AurexVaultOfficial',
+  support: process.env.TG_SUPPORT || 'https://t.me/AurexVaultSupport'
+};
 
-const SPIN_REWARD_POOL = [0.20, 0.30, 0.50, 0.70];
-const SESSIONS = new Map();
+app.use(express.json({ limit: '15mb' }));
+app.use(express.static(__dirname));
 
-function loadStore() {
-  try {
-    if (fs.existsSync(STORE_PATH)) {
-      const raw = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-      return {
-        users: Array.isArray(raw.users) ? raw.users : [],
-        orders: Array.isArray(raw.orders) ? raw.orders : [],
-        subscriptions: Array.isArray(raw.subscriptions) ? raw.subscriptions : [],
-        supportMessages: Array.isArray(raw.supportMessages) ? raw.supportMessages : [],
-        wallets: {
-          NAYAPAY: (raw.wallets && raw.wallets.NAYAPAY) || DEFAULT_WALLETS.NAYAPAY,
-          TRC20: (raw.wallets && raw.wallets.TRC20) || DEFAULT_WALLETS.TRC20,
-          BEP20: (raw.wallets && raw.wallets.BEP20) || DEFAULT_WALLETS.BEP20
-        }
-      };
-    }
-  } catch (err) {
-    console.error('Failed to load store:', err);
-  }
+function format24HourTimestamp(dateInput = new Date()) {
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return String(dateInput || '');
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const sec = String(d.getSeconds()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${sec}`;
+}
+
+function buildOrderedWallets(walletsObj = {}) {
+  const merged = { ...DEFAULT_WALLETS, ...(walletsObj || {}) };
   return {
-    users: [],
-    orders: [],
-    subscriptions: [],
-    supportMessages: [],
-    wallets: { ...DEFAULT_WALLETS }
+    PRIORITY_METHOD: 'NAYAPAY',
+    NAYAPAY_NUMBER: merged.NAYAPAY_NUMBER || DEFAULT_WALLETS.NAYAPAY_NUMBER,
+    NAYAPAY_TITLE: merged.NAYAPAY_TITLE || DEFAULT_WALLETS.NAYAPAY_TITLE,
+    TRC20: merged.TRC20 || DEFAULT_WALLETS.TRC20,
+    BEP20: merged.BEP20 || DEFAULT_WALLETS.BEP20
   };
 }
 
-let store = loadStore();
+function createInitialStore(existingPlans = null, existingWallets = null, existingTelegram = null) {
+  return {
+    nextUserId: 1,
+    nextOrderId: 1,
+    nextSubId: 1,
+    nextMsgId: 1,
+    vip_plans:
+      Array.isArray(existingPlans) && existingPlans.length
+        ? existingPlans.map((p) => ({ ...p }))
+        : DEFAULT_VIP_PLANS.map((p) => ({ ...p })),
+    wallets: buildOrderedWallets(existingWallets),
+    telegram: { ...TELEGRAM_CONFIG, ...(existingTelegram || {}) },
+    users: [],
+    orders: [],
+    vip_subscriptions: [],
+    support_messages: []
+  };
+}
 
-function saveStore() {
+function loadStore() {
   try {
-    fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(STORE_FILE)) {
+      const initial = createInitialStore();
+      saveStore(initial);
+      return initial;
+    }
+    const raw = fs.readFileSync(STORE_FILE, 'utf8');
+    const parsed = JSON.parse(raw || '{}');
+    const initial = createInitialStore();
+    const plans =
+      Array.isArray(parsed.vip_plans) && parsed.vip_plans.length
+        ? parsed.vip_plans.map((p) =>
+            Number(p.level) === 1 && Number(p.amount) === 10
+              ? { ...p, amount: 5, daily_return: 0.42 }
+              : p
+          )
+        : DEFAULT_VIP_PLANS.map((p) => ({ ...p }));
+
+    return {
+      ...initial,
+      ...parsed,
+      vip_plans: plans,
+      wallets: buildOrderedWallets(parsed.wallets),
+      telegram: {
+        ...TELEGRAM_CONFIG,
+        ...(parsed.telegram || {})
+      },
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      vip_subscriptions: Array.isArray(parsed.vip_subscriptions) ? parsed.vip_subscriptions : [],
+      support_messages: Array.isArray(parsed.support_messages) ? parsed.support_messages : []
+    };
   } catch (err) {
-    console.error('Failed to save store:', err);
+    console.error('Error reading aurex_data.json:', err);
+    return createInitialStore();
   }
 }
 
-function hashPassword(pw) {
-  return crypto.createHash('sha256').update(String(pw)).digest('hex');
+function saveStore(store) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpFile = `${STORE_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf8');
+    fs.renameSync(tmpFile, STORE_FILE);
+  } catch (err) {
+    console.error('Error saving aurex_data.json:', err);
+  }
 }
 
-function generateUid(users) {
-  const existing = new Set(users.map(u => String(u.user_uid)));
+function normalizePhone(rawPhone, dialCode = '') {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  const dialDigits = String(dialCode || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (dialDigits && !digits.startsWith(dialDigits)) {
+    return `+${dialDigits}${digits}`;
+  }
+  return `+${digits}`;
+}
+
+function hashPassword(password) {
+  return crypto.createHash('sha256').update(String(password || '')).digest('hex');
+}
+
+function signToken(userId) {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, iat: Date.now() })).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(authHeader = '') {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '').trim();
+  if (!token || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  if (sig !== expected) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return parsed?.uid ? Number(parsed.uid) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function generateUniqueUid(store) {
   let uid = '';
-  for (let i = 0; i < 50; i++) {
+  do {
     uid = String(Math.floor(1000000 + Math.random() * 9000000));
-    if (!existing.has(uid)) return uid;
-  }
-  return String(Date.now()).slice(-7);
+  } while (store.users.some((u) => String(u.user_uid) === uid));
+  return uid;
 }
 
-function normalizePhone(dialCode, phone) {
-  const dc = String(dialCode || '+92').replace(/[^\d+]/g, '');
-  const ph = String(phone || '').replace(/[^\d]/g, '');
-  return `${dc}${ph}`;
-}
-
-function findUserByPhone(dialCode, phone) {
-  const target = normalizePhone(dialCode, phone);
-  return store.users.find(u => normalizePhone(u.dial_code, u.phone) === target) || null;
-}
-
-function findUserByUid(uid) {
-  if (!uid) return null;
-  return store.users.find(u => String(u.user_uid) === String(uid).trim() || String(u.ref_code) === String(uid).trim()) || null;
-}
-
-function getAuthedUser(req) {
-  const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) {
-    const token = auth.slice(7).trim();
-    const uid = SESSIONS.get(token);
-    if (uid) return findUserByUid(uid);
+function detectPlanForDeposit(store, user, amount, explicitLevel = null) {
+  const plans = store.vip_plans.slice().sort((a, b) => Number(a.level) - Number(b.level));
+  if (explicitLevel !== null && explicitLevel !== undefined && Number(explicitLevel) > 0) {
+    const exact = plans.find((p) => Number(p.level) === Number(explicitLevel));
+    if (exact) return exact;
   }
-  const body = req.body || {};
-  const q = req.query || {};
-  if (body.userUid) {
-    const byUid = findUserByUid(body.userUid);
-    if (byUid) return byUid;
-  }
-  if (body.dialCode && body.phone) {
-    const byPhone = findUserByPhone(body.dialCode, body.phone);
-    if (byPhone) return byPhone;
-  }
-  if (q.dialCode && q.phone) {
-    const byPhone = findUserByPhone(q.dialCode, q.phone);
-    if (byPhone) return byPhone;
+  const invites = Number(user?.active_invites || 0);
+  const eligible = plans.filter(
+    (p) => Number(p.amount) <= Number(amount || 0) && Number(p.min_invites || 0) <= invites
+  );
+  if (eligible.length) {
+    return eligible[eligible.length - 1];
   }
   return null;
 }
 
-function issueToken(user) {
-  const token = crypto.randomBytes(24).toString('hex');
-  SESSIONS.set(token, user.user_uid);
-  return token;
+function activateSubscriptionForUser(store, user, plan, customAmount = null, customDays = null, customDaily = null) {
+  const cost = customAmount !== null ? Number(customAmount) : Number(plan.amount || 0);
+  const days = customDays !== null && Number(customDays) > 0 ? Number(customDays) : Number(plan.days || 20);
+  const dailyReturn =
+    customDaily !== null && Number(customDaily) >= 0
+      ? Number(Number(customDaily).toFixed(2))
+      : Number(plan.daily_return || 0);
+
+  user.vip_level = Math.max(Number(user.vip_level || 0), Number(plan.level));
+  user.plan_days_left = days;
+
+  if (Number(user.pending_spin_reward || 0) > 0) {
+    user.balance = Number((Number(user.balance || 0) + Number(user.pending_spin_reward || 0)).toFixed(2));
+    user.pending_spin_reward = 0;
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresIso = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
+
+  store.vip_subscriptions.push({
+    id: store.nextSubId++,
+    user_id: user.id,
+    user_uid: user.user_uid,
+    vip_level: Number(plan.level),
+    plan_name: plan.name,
+    amount: cost,
+    days,
+    daily_return: dailyReturn,
+    earned_total: 0,
+    status: 'active',
+    last_profit_at: nowIso,
+    created_at_iso: nowIso,
+    created_at: format24HourTimestamp(nowIso),
+    expires_at: expiresIso
+  });
 }
 
-function sanitizeUser(u) {
-  const { password_hash, ...safe } = u;
+function settleDueVipProfits(store) {
+  const nowMs = Date.now();
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  let changed = false;
+
+  for (const sub of store.vip_subscriptions) {
+    if (sub.status !== 'active') continue;
+    const expiresMs = new Date(sub.expires_at).getTime();
+    const lastSettledMs = new Date(sub.last_profit_at || sub.created_at_iso || sub.created_at).getTime();
+    const effectiveEndMs = Math.min(nowMs, expiresMs);
+
+    if (!Number.isNaN(lastSettledMs) && effectiveEndMs > lastSettledMs) {
+      const cycles = Math.floor((effectiveEndMs - lastSettledMs) / oneDayMs);
+      if (cycles > 0) {
+        const user = store.users.find((u) => Number(u.id) === Number(sub.user_id));
+        const earned = Number((cycles * Number(sub.daily_return || 0)).toFixed(2));
+        if (user && earned > 0) {
+          user.balance = Number((Number(user.balance || 0) + earned).toFixed(2));
+          user.today_yield = Number((Number(user.today_yield || 0) + earned).toFixed(2));
+          sub.earned_total = Number((Number(sub.earned_total || 0) + earned).toFixed(2));
+          changed = true;
+        }
+        sub.last_profit_at = new Date(lastSettledMs + cycles * oneDayMs).toISOString();
+        changed = true;
+      }
+    }
+
+    if (!Number.isNaN(expiresMs) && nowMs >= expiresMs && sub.status === 'active') {
+      sub.status = 'completed';
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+function getUserSubscriptionsWithDaysLeft(store, userId) {
+  const nowMs = Date.now();
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  return store.vip_subscriptions
+    .filter((s) => Number(s.user_id) === Number(userId))
+    .map((s) => {
+      const expiresMs = new Date(s.expires_at).getTime();
+      const daysLeft = Number.isNaN(expiresMs)
+        ? Number(s.days || 0)
+        : Math.max(0, Math.ceil((expiresMs - nowMs) / oneDayMs));
+      return {
+        ...s,
+        days_left: daysLeft
+      };
+    });
+}
+
+function sanitizeUser(store, user) {
+  const subs = getUserSubscriptionsWithDaysLeft(store, user.id);
+  const activeSub = subs.find((s) => s.status === 'active');
+  const hasDeposited =
+    Boolean(user.has_deposited || user.first_deposit_done) ||
+    store.orders.some(
+      (o) =>
+        Number(o.user_id) === Number(user.id) &&
+        (o.type === 'deposit' || o.order_type === 'Deposit') &&
+        String(o.status).toLowerCase() === 'approved'
+    );
+
   return {
-    ...safe,
-    balance: Number((Number(u.balance) || 0).toFixed(2)),
-    today_yield: Number((Number(u.today_yield) || 0).toFixed(2)),
-    team_rebate: Number((Number(u.team_rebate) || 0).toFixed(2)),
-    pending_spin_reward: Number((Number(u.pending_spin_reward) || 0).toFixed(2)),
-    active_invites: Number(u.active_invites || 0),
-    spins_left: Number(u.spins_left ?? 2),
-    vip_level: Number(u.vip_level || 0),
-    plan_days_left: Number(u.plan_days_left || 0),
-    has_deposited: Boolean(u.has_deposited),
-    channel_reward_claimed: Boolean(u.channel_reward_claimed)
+    id: user.id,
+    user_uid: user.user_uid,
+    full_name: user.full_name,
+    country_code: user.country_code || 'PK',
+    country_flag: user.country_flag || '🇵🇰',
+    dial_code: user.dial_code || '+92',
+    phone: user.phone,
+    ref_code: user.ref_code || user.user_uid,
+    referred_by_uid: user.referred_by_uid || null,
+    active_invites: Number(user.active_invites || 0),
+    spins_left: Number(user.spins_left ?? 2),
+    has_deposited: hasDeposited,
+    first_deposit_done: hasDeposited,
+    has_active_plan: Boolean(activeSub),
+    pending_spin_reward: Number(user.pending_spin_reward || 0),
+    channel_reward_claimed: Boolean(user.channel_reward_claimed),
+    telegram_username: user.telegram_username || '',
+    balance: Number(user.balance || 0),
+    today_yield: Number(user.today_yield || 0),
+    team_rebate: Number(user.team_rebate || 0),
+    vip_level: Number(user.vip_level || 0),
+    plan_days_left: activeSub ? activeSub.days_left : Number(user.plan_days_left || 0),
+    created_at: format24HourTimestamp(user.created_at_iso || user.created_at)
   };
 }
 
-function buildUserPayload(user, token = null) {
+function getPlansForUser(store, user) {
+  const invites = Number(user?.active_invites || 0);
+  return store.vip_plans.map((p) => ({
+    ...p,
+    price: Number(p.amount),
+    daily: Number(p.daily_return),
+    requiresInvites: Number(p.min_invites || 0),
+    unlocked: invites >= Number(p.min_invites || 0)
+  }));
+}
+
+function buildUserPayload(store, user) {
   const userOrders = store.orders
-    .filter(o => o.user_uid === user.user_uid)
-    .sort((a, b) => (b.id || 0) - (a.id || 0));
+    .filter((o) => Number(o.user_id) === Number(user.id))
+    .slice()
+    .reverse()
+    .map((o) => ({
+      ...o,
+      order_id: o.order_code || o.order_id,
+      order_type: o.order_type || (o.type === 'withdraw' ? 'Withdraw' : 'Deposit'),
+      created_at: format24HourTimestamp(o.created_at_iso || o.created_at)
+    }));
 
-  const userSubs = store.subscriptions
-    .filter(s => s.user_uid === user.user_uid)
-    .sort((a, b) => (b.id || 0) - (a.id || 0));
-
-  const payload = {
-    user: sanitizeUser(user),
+  return {
+    token: signToken(user.id),
+    user: sanitizeUser(store, user),
+    vip_plans: getPlansForUser(store, user),
+    subscriptions: getUserSubscriptionsWithDaysLeft(store, user.id),
     orders: userOrders,
-    subscriptions: userSubs,
-    wallets: { ...store.wallets }
+    wallets: buildOrderedWallets(store.wallets),
+    usd_to_pkr: USD_TO_PKR,
+    telegram: store.telegram || TELEGRAM_CONFIG
   };
-  if (token) payload.token = token;
-  return payload;
 }
 
-// =========================================================
-// AUTH ROUTES
-// =========================================================
+function findUserFromRequest(store, req) {
+  const tokenUid = verifyToken(req.headers.authorization || '');
+  if (tokenUid) {
+    const byId = store.users.find((u) => Number(u.id) === Number(tokenUid));
+    if (byId) return byId;
+  }
+  const dialCode = String(req.body?.dialCode || req.query?.dialCode || '').trim();
+  const rawPhone = String(req.body?.phone || req.query?.phone || '').trim();
+  if (rawPhone) {
+    const normWithDial = normalizePhone(rawPhone, dialCode);
+    const normRaw = normalizePhone(rawPhone);
+    return store.users.find((u) => u.phone === normWithDial || u.phone === normRaw) || null;
+  }
+  return null;
+}
+
+function requireAdmin(req, res, next) {
+  const secret = String(
+    req.headers['x-admin-secret'] || req.body?.adminSecret || req.query?.adminSecret || ''
+  ).trim();
+  if (secret !== ADMIN_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized admin access.' });
+  }
+  return next();
+}
+
+setInterval(() => {
+  try {
+    const store = loadStore();
+    if (settleDueVipProfits(store)) {
+      saveStore(store);
+    }
+  } catch (err) {
+    console.error('24h VIP profit background job error:', err);
+  }
+}, 60 * 1000);
+
+// ================= AUTH & SESSION ROUTES =================
+
 app.post('/api/auth/register', (req, res) => {
-  const { fullName, countryCode, countryFlag, dialCode, phone, password, inviteCode } = req.body || {};
-  if (!fullName || !phone || !password || String(password).length < 4) {
-    return res.status(400).json({ error: 'Name, mobile number, and password (min 4 chars) are required.' });
+  const fullName = String(req.body.fullName || req.body.full_name || '').trim();
+  const countryCode = String(req.body.countryCode || 'PK').trim();
+  const countryFlag = String(req.body.countryFlag || '🇵🇰').trim();
+  const dialCode = String(req.body.dialCode || '+92').trim();
+  const phone = normalizePhone(req.body.phone, dialCode);
+  const password = String(req.body.password || '');
+  const inviteInput = String(req.body.inviteCode || req.body.refCode || '').trim();
+
+  if (!fullName || !phone || password.length < 4) {
+    return res.status(400).json({ error: 'Full name, mobile number, and password (min 4 chars) are required.' });
   }
 
-  const existing = findUserByPhone(dialCode || '+92', phone);
-  if (existing) {
-    return res.status(409).json({ error: 'This mobile number is already registered. Please Sign In.' });
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  if (store.users.some((u) => u.phone === phone)) {
+    return res.status(400).json({ error: 'This mobile number is already registered. Please sign in.' });
   }
 
-  const userUid = generateUid(store.users);
-  const sponsor = inviteCode ? findUserByUid(inviteCode) : null;
+  let sponsor = null;
+  if (inviteInput) {
+    sponsor =
+      store.users.find(
+        (u) => String(u.user_uid) === inviteInput || String(u.ref_code || '') === inviteInput
+      ) || null;
+  }
 
+  const nowIso = new Date().toISOString();
+  const uid = generateUniqueUid(store);
   const newUser = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    user_uid: userUid,
-    ref_code: userUid,
-    full_name: String(fullName).trim(),
-    country_code: countryCode || 'PK',
-    country_flag: countryFlag || '🇵🇰',
-    dial_code: dialCode || '+92',
-    phone: String(phone).trim(),
+    id: store.nextUserId++,
+    user_uid: uid,
+    ref_code: uid,
+    referred_by_uid: sponsor ? sponsor.user_uid : null,
+    full_name: fullName,
+    country_code: countryCode,
+    country_flag: countryFlag,
+    dial_code: dialCode,
+    phone,
     password_hash: hashPassword(password),
-    sponsor_uid: sponsor ? sponsor.user_uid : null,
-    active_invites: 0,
-    spins_left: 2,
-    has_deposited: false,
-    pending_spin_reward: 0,
-    channel_reward_claimed: false,
     balance: 0,
     today_yield: 0,
     team_rebate: 0,
+    active_invites: 0,
+    spins_left: 2,
+    has_deposited: false,
+    first_deposit_done: false,
+    pending_spin_reward: 0,
+    channel_reward_claimed: false,
+    telegram_username: '',
     vip_level: 0,
     plan_days_left: 0,
-    last_claim_at: null,
-    created_at: new Date().toISOString()
+    created_at_iso: nowIso,
+    created_at: format24HourTimestamp(nowIso)
   };
 
   store.users.push(newUser);
-  saveStore();
+  saveStore(store);
 
-  const token = issueToken(newUser);
-  return res.json(buildUserPayload(newUser, token));
+  return res.json(buildUserPayload(store, newUser));
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const { dialCode, phone, password } = req.body || {};
-  if (!phone || !password) {
-    return res.status(400).json({ error: 'Mobile number and password are required.' });
-  }
+  const dialCode = String(req.body.dialCode || '+92').trim();
+  const phone = normalizePhone(req.body.phone, dialCode);
+  const password = String(req.body.password || '');
 
-  const user = findUserByPhone(dialCode || '+92', phone);
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = store.users.find((u) => u.phone === phone);
   if (!user || user.password_hash !== hashPassword(password)) {
     return res.status(401).json({ error: 'Invalid mobile number or password.' });
   }
 
-  const token = issueToken(user);
-  return res.json(buildUserPayload(user, token));
+  saveStore(store);
+  return res.json(buildUserPayload(store, user));
 });
 
 app.post('/api/auth/session', (req, res) => {
-  const { dialCode, phone } = req.body || {};
-  const user = findUserByPhone(dialCode || '+92', phone);
+  const store = loadStore();
+  const changed = settleDueVipProfits(store);
+  const user = findUserFromRequest(store, req);
   if (!user) {
-    return res.status(404).json({ error: 'Session not found' });
+    if (changed) saveStore(store);
+    return res.status(404).json({ error: 'Session not found.' });
   }
-  return res.json(buildUserPayload(user));
+  if (changed) saveStore(store);
+  return res.json(buildUserPayload(store, user));
 });
 
 app.get('/api/user/profile', (req, res) => {
-  const user = getAuthedUser(req);
+  const store = loadStore();
+  const changed = settleDueVipProfits(store);
+  const user = findUserFromRequest(store, req);
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    if (changed) saveStore(store);
+    return res.status(401).json({ error: 'Unauthorized user.' });
   }
-  return res.json(buildUserPayload(user));
+  if (changed) saveStore(store);
+  return res.json(buildUserPayload(store, user));
 });
 
-// =========================================================
-// DEPOSITS & WITHDRAWALS (NAYAPAY #1 PRIORITY)
-// =========================================================
-app.post('/api/orders/deposit', (req, res) => {
-  const user = getAuthedUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
-  }
-
-  const amount = Number(req.body.amount);
-  const network = String(req.body.network || 'NAYAPAY').toUpperCase();
-  const proofData = req.body.proofData || req.body.proof_data || '';
-
-  if (!amount || amount < 5) {
-    return res.status(400).json({ error: 'Minimum deposit is $5.00.' });
-  }
-  if (!proofData) {
-    return res.status(400).json({ error: 'Payment screenshot is required.' });
-  }
-
-  const orderId = 'DEP-' + Math.floor(100000 + Math.random() * 900000);
-  const createdAt = new Date().toLocaleString();
-
-  const order = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    order_id: orderId,
-    order_code: orderId,
-    user_uid: user.user_uid,
-    order_type: 'Deposit',
-    type: 'deposit',
-    network: ['NAYAPAY', 'TRC20', 'BEP20'].includes(network) ? network : 'NAYAPAY',
-    amount: Number(amount.toFixed(2)),
-    status: 'Pending',
-    proof_data: proofData,
-    created_at: createdAt
-  };
-
-  store.orders.push(order);
-  saveStore();
-
-  return res.json({
-    ...buildUserPayload(user),
-    orderId,
-    createdAt,
-    order
-  });
+app.get('/api/vip/plans', (req, res) => {
+  const store = loadStore();
+  const user = findUserFromRequest(store, req);
+  return res.json({ plans: getPlansForUser(store, user) });
 });
 
-app.post('/api/orders/withdraw', (req, res) => {
-  const user = getAuthedUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
-  }
+// ================= VIP PLANS & HARVEST ROUTES =================
 
-  const amount = Number(req.body.amount);
-  const network = String(req.body.network || 'NAYAPAY').toUpperCase();
-  const address = String(req.body.address || req.body.wallet_address || '').trim();
-
-  if (!amount || amount < 10) {
-    return res.status(400).json({ error: 'Minimum withdrawal is $10.00.' });
-  }
-  if (!address) {
-    return res.status(400).json({ error: 'Destination account / wallet address is required.' });
-  }
-  if (Number(user.balance) < amount) {
-    return res.status(400).json({ error: 'Insufficient available balance.' });
-  }
-
-  user.balance = Number((Number(user.balance) - amount).toFixed(2));
-  const orderId = 'WDR-' + Math.floor(100000 + Math.random() * 900000);
-  const createdAt = new Date().toLocaleString();
-
-  const order = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    order_id: orderId,
-    order_code: orderId,
-    user_uid: user.user_uid,
-    order_type: 'Withdraw',
-    type: 'withdraw',
-    network: ['NAYAPAY', 'TRC20', 'BEP20'].includes(network) ? network : 'NAYAPAY',
-    address,
-    amount: Number(amount.toFixed(2)),
-    status: 'Pending',
-    created_at: createdAt
-  };
-
-  store.orders.push(order);
-  saveStore();
-
-  return res.json({
-    ...buildUserPayload(user),
-    orderId,
-    createdAt,
-    order
-  });
-});
-
-// =========================================================
-// VIP PLAN ACTIVATION (1 ACTIVE PLAN AT A TIME)
-// =========================================================
 function handlePlanActivation(req, res) {
-  const user = getAuthedUser(req);
+  const level = Number(req.body.level || req.body.vip_level);
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = findUserFromRequest(store, req);
   if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
+    return res.status(404).json({ error: 'User not found.' });
   }
 
-  const level = Number(req.body.level ?? req.body.vip_level);
-  const plan = VIP_PLANS.find(p => p.level === level);
+  const plan = store.vip_plans.find((p) => Number(p.level) === level);
   if (!plan) {
-    return res.status(400).json({ error: 'Invalid VIP plan selected.' });
+    return res.status(404).json({ error: 'VIP plan not found.' });
   }
 
-  if (plan.requiresInvites > 0 && Number(user.active_invites || 0) < plan.requiresInvites) {
-    return res.status(403).json({ error: `Requires ${plan.requiresInvites} depositing invites to unlock ${plan.name}.` });
+  const invites = Number(user.active_invites || 0);
+  if (Number(plan.min_invites || 0) > invites) {
+    return res.status(400).json({
+      error: `Requires ${plan.min_invites} active inviting friends to unlock ${plan.name}.`
+    });
   }
 
-  if (Number(user.balance) < plan.price) {
-    return res.status(400).json({ error: `Insufficient balance ($${plan.price.toFixed(2)} required). Deposit first.` });
+  const cost = Number(plan.amount || 0);
+  if (Number(user.balance || 0) < cost) {
+    return res.status(400).json({
+      error: `Insufficient balance ($${Number(user.balance || 0).toFixed(2)}). Please deposit $${cost.toFixed(2)} first.`
+    });
   }
 
-  // Expire any previously active subscription so only 1 VIP plan is active at a time
-  store.subscriptions.forEach(s => {
-    if (s.user_uid === user.user_uid && s.status === 'active') {
-      s.status = 'switched';
-    }
-  });
+  user.balance = Number((Number(user.balance || 0) - cost).toFixed(2));
+  activateSubscriptionForUser(store, user, plan, cost);
 
-  user.balance = Number((Number(user.balance) - plan.price).toFixed(2));
-  user.vip_level = plan.level;
-  user.plan_days_left = plan.days;
-
-  // Release any held spin reward once a VIP plan becomes active
-  if (Number(user.pending_spin_reward || 0) > 0) {
-    const held = Number(user.pending_spin_reward);
-    user.balance = Number((Number(user.balance) + held).toFixed(2));
-    user.pending_spin_reward = 0;
-  }
-
-  const sub = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    user_uid: user.user_uid,
-    vip_level: plan.level,
-    plan_name: plan.name,
-    price: plan.price,
-    daily_yield: plan.daily,
-    days_total: plan.days,
-    days_left: plan.days,
-    status: 'active',
-    created_at: new Date().toISOString()
-  };
-
-  store.subscriptions.push(sub);
-
-  const orderId = 'PLN-' + Math.floor(100000 + Math.random() * 900000);
-  store.orders.push({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    order_id: orderId,
-    order_code: orderId,
-    user_uid: user.user_uid,
-    order_type: 'Plan',
-    type: 'plan',
-    network: 'PLAN',
-    amount: plan.price,
-    status: 'Active',
-    created_at: new Date().toLocaleString()
-  });
-
-  saveStore();
-
+  saveStore(store);
   return res.json({
-    ...buildUserPayload(user),
-    plan
+    ...buildUserPayload(store, user),
+    plan: {
+      ...plan,
+      price: cost,
+      daily: Number(plan.daily_return || 0)
+    },
+    message: `${plan.name} activated! Daily profit $${Number(plan.daily_return || 0).toFixed(2)} every 24h for ${plan.days} days.`
   });
 }
 
 app.post('/api/plans/activate', handlePlanActivation);
 app.post('/api/vip/activate', handlePlanActivation);
 
-// =========================================================
-// REWARDS, HARVEST & LUCKY SPIN
-// =========================================================
 app.post('/api/rewards/claim', (req, res) => {
-  const user = getAuthedUser(req);
+  const store = loadStore();
+  const changed = settleDueVipProfits(store);
+  const user = findUserFromRequest(store, req);
   if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
+    if (changed) saveStore(store);
+    return res.status(404).json({ error: 'User not found.' });
   }
 
-  const activeSub = store.subscriptions.find(s => s.user_uid === user.user_uid && s.status === 'active');
-  const plan = VIP_PLANS.find(p => p.level === Number(user.vip_level));
-
-  if (!activeSub || !plan) {
-    return res.status(400).json({ error: 'Activate a VIP plan first to harvest daily yield.' });
+  const activeSubs = store.vip_subscriptions.filter(
+    (s) => Number(s.user_id) === Number(user.id) && s.status === 'active'
+  );
+  if (!activeSubs.length && Number(user.vip_level || 0) <= 0) {
+    if (changed) saveStore(store);
+    return res.status(400).json({ error: 'Activate a VIP plan first!' });
   }
 
-  const now = Date.now();
-  if (user.last_claim_at && now - new Date(user.last_claim_at).getTime() < 23 * 60 * 60 * 1000) {
-    return res.status(429).json({ error: 'Daily yield already harvested for this 24h cycle.' });
-  }
-
-  const claimedAmount = Number(plan.daily);
-  user.balance = Number((Number(user.balance) + claimedAmount).toFixed(2));
-  user.today_yield = Number((Number(user.today_yield) + claimedAmount).toFixed(2));
-  user.last_claim_at = new Date(now).toISOString();
-  if (Number(user.plan_days_left) > 0) {
-    user.plan_days_left = Number(user.plan_days_left) - 1;
-    activeSub.days_left = user.plan_days_left;
-  }
-
-  saveStore();
+  const claimedAmount = Number(Number(user.today_yield || 0).toFixed(2));
+  if (changed) saveStore(store);
 
   return res.json({
-    ...buildUserPayload(user),
-    claimedAmount
+    claimedAmount,
+    ...buildUserPayload(store, user)
   });
 });
 
-app.post('/api/spin/play', (req, res) => {
-  const user = getAuthedUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
-  }
+// ================= SPIN & CHANNEL REWARD ROUTES =================
 
-  const hasApprovedDeposit =
-    Boolean(user.has_deposited) ||
+app.post('/api/spin/play', (req, res) => {
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const hasDeposited =
+    Boolean(user.has_deposited || user.first_deposit_done) ||
     store.orders.some(
-      o => o.user_uid === user.user_uid &&
-      (o.order_type === 'Deposit' || o.type === 'deposit') &&
-      String(o.status).toLowerCase() === 'approved'
+      (o) =>
+        Number(o.user_id) === Number(user.id) &&
+        (o.type === 'deposit' || o.order_type === 'Deposit') &&
+        String(o.status).toLowerCase() === 'approved'
     );
 
-  if (!hasApprovedDeposit) {
-    return res.status(403).json({ error: 'Deposit required before spinning.' });
+  if (!hasDeposited) {
+    return res.status(400).json({ error: 'Deposit required before playing Lucky Spin.' });
+  }
+  if (Number(user.spins_left || 0) <= 0) {
+    return res.status(400).json({ error: 'No spins left. Invite depositing friends for +1 spin.' });
   }
 
-  if (Number(user.spins_left ?? 0) <= 0) {
-    return res.status(400).json({ error: 'No spins remaining.' });
-  }
-
+  const pool = [0.2, 0.3, 0.5, 0.7];
+  const reward = pool[Math.floor(Math.random() * pool.length)];
   user.spins_left = Number(user.spins_left) - 1;
-  const reward = SPIN_REWARD_POOL[Math.floor(Math.random() * SPIN_REWARD_POOL.length)];
 
-  if (Number(user.vip_level) > 0) {
-    user.balance = Number((Number(user.balance) + reward).toFixed(2));
+  if (Number(user.vip_level || 0) > 0) {
+    user.balance = Number((Number(user.balance || 0) + reward).toFixed(2));
   } else {
     user.pending_spin_reward = Number((Number(user.pending_spin_reward || 0) + reward).toFixed(2));
   }
 
-  saveStore();
-
+  saveStore(store);
   return res.json({
-    ...buildUserPayload(user),
-    reward
+    reward,
+    message: `Won $${reward.toFixed(2)}!`,
+    ...buildUserPayload(store, user)
   });
 });
 
 app.post('/api/rewards/channel-join', (req, res) => {
-  const user = getAuthedUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Please sign in first.' });
-  }
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
   if (user.channel_reward_claimed) {
-    return res.status(400).json({ error: 'Channel join reward already claimed.' });
+    return res.status(400).json({ error: 'Channel reward already claimed.' });
   }
 
-  const tgHandle = String(req.body.telegramUsername || '').trim();
-  if (!tgHandle) {
-    return res.status(400).json({ error: 'Telegram username is required.' });
+  const tgUsername = String(req.body.telegramUsername || req.body.telegram_username || '').trim();
+  if (!tgUsername) {
+    return res.status(400).json({ error: 'Please enter your Telegram @username.' });
   }
 
   user.channel_reward_claimed = true;
-  user.telegram_username = tgHandle;
-  user.balance = Number((Number(user.balance) + 0.50).toFixed(2));
-  saveStore();
+  user.telegram_username = tgUsername;
+  user.balance = Number((Number(user.balance || 0) + 0.5).toFixed(2));
 
-  return res.json(buildUserPayload(user));
+  saveStore(store);
+  return res.json({
+    reward: 0.5,
+    ...buildUserPayload(store, user)
+  });
 });
 
-// =========================================================
-// SUPPORT CHAT ROUTES
-// =========================================================
+// ================= DEPOSIT & WITHDRAW ORDERS (24-HOUR TIME, NAYAPAY FIRST PRIORITY) =================
+
+app.post('/api/orders/deposit', (req, res) => {
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const amount = Number(req.body.amount);
+  const network = String(req.body.network || 'NAYAPAY').trim().toUpperCase();
+  const proofData = String(req.body.proofData || req.body.proof_data || '').trim();
+  const selectedVipLevel = req.body.vip_level || req.body.level || null;
+
+  if (!Number.isFinite(amount) || amount < 5) {
+    return res.status(400).json({ error: 'Minimum deposit is $5.00.' });
+  }
+  if (!proofData) {
+    return res.status(400).json({ error: 'Payment screenshot is required.' });
+  }
+
+  const nowIso = new Date().toISOString();
+  const createdAt24h = format24HourTimestamp(nowIso);
+  const orderCode = `DEP-${String(store.nextOrderId).padStart(5, '0')}`;
+  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
+
+  const order = {
+    id: store.nextOrderId++,
+    order_code: orderCode,
+    order_id: orderCode,
+    user_id: user.id,
+    user_uid: user.user_uid,
+    type: 'deposit',
+    order_type: 'Deposit',
+    network,
+    amount: Number(amount.toFixed(2)),
+    amount_pkr: amountPkr,
+    usd_to_pkr_rate: USD_TO_PKR,
+    selected_vip_level: selectedVipLevel ? Number(selectedVipLevel) : null,
+    proof_data: proofData,
+    status: 'pending',
+    created_at_iso: nowIso,
+    created_at: createdAt24h
+  };
+
+  store.orders.push(order);
+  saveStore(store);
+
+  return res.json({
+    orderId: orderCode,
+    createdAt: createdAt24h,
+    order,
+    ...buildUserPayload(store, user)
+  });
+});
+
+app.post('/api/orders/withdraw', (req, res) => {
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const amount = Number(req.body.amount);
+  const network = String(req.body.network || 'NAYAPAY').trim().toUpperCase();
+  const accountTitle = String(req.body.accountTitle || req.body.account_title || '').trim();
+  const walletAddress = String(req.body.address || req.body.wallet_address || '').trim();
+
+  if (!Number.isFinite(amount) || amount < 10) {
+    return res.status(400).json({ error: 'Minimum withdrawal is $10.00.' });
+  }
+  if (!walletAddress) {
+    return res.status(400).json({ error: 'Destination wallet or account number is required.' });
+  }
+  if (Number(user.balance || 0) < amount) {
+    return res.status(400).json({ error: 'Insufficient balance for withdrawal.' });
+  }
+
+  user.balance = Number((Number(user.balance || 0) - amount).toFixed(2));
+
+  const nowIso = new Date().toISOString();
+  const createdAt24h = format24HourTimestamp(nowIso);
+  const orderCode = `WDR-${String(store.nextOrderId).padStart(5, '0')}`;
+  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
+
+  const order = {
+    id: store.nextOrderId++,
+    order_code: orderCode,
+    order_id: orderCode,
+    user_id: user.id,
+    user_uid: user.user_uid,
+    type: 'withdraw',
+    order_type: 'Withdraw',
+    network,
+    account_title: accountTitle,
+    wallet_address: walletAddress,
+    amount: Number(amount.toFixed(2)),
+    amount_pkr: amountPkr,
+    usd_to_pkr_rate: USD_TO_PKR,
+    status: 'pending',
+    created_at_iso: nowIso,
+    created_at: createdAt24h
+  };
+
+  store.orders.push(order);
+  saveStore(store);
+
+  return res.json({
+    orderId: orderCode,
+    createdAt: createdAt24h,
+    order,
+    ...buildUserPayload(store, user)
+  });
+});
+
+// ================= SUPPORT CHAT ROUTES (24-HOUR TIME) =================
+
 app.get('/api/support/messages', (req, res) => {
-  const user = getAuthedUser(req);
-  const uid = user ? user.user_uid : String(req.query.userUid || '');
-  const messages = store.supportMessages.filter(m => String(m.user_uid) === String(uid));
-  return res.json({ messages });
+  const store = loadStore();
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.json({ messages: [] });
+
+  const msgs = store.support_messages
+    .filter((m) => Number(m.user_id) === Number(user.id))
+    .map((m) => ({
+      ...m,
+      created_at: format24HourTimestamp(m.created_at_iso || m.created_at)
+    }));
+
+  return res.json({ messages: msgs });
 });
 
-function handleSupportSend(req, res) {
-  const user = getAuthedUser(req);
-  const uid = user ? user.user_uid : String(req.body.userUid || '0000000');
-  const message = String(req.body.message || req.body.message_text || '').trim();
-  const mediaType = req.body.mediaType || 'none';
-  const mediaData = req.body.mediaData || '';
+app.post('/api/support/send', (req, res) => {
+  const store = loadStore();
+  const user = findUserFromRequest(store, req);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
 
-  if (!message && !mediaData) {
+  const messageText = String(req.body.message || req.body.message_text || '').trim();
+  const mediaType = String(req.body.mediaType || req.body.media_type || 'none');
+  const mediaData = String(req.body.mediaData || req.body.media_data || '');
+
+  if (!messageText && !mediaData) {
     return res.status(400).json({ error: 'Message or media is required.' });
   }
 
-  const msg = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    user_uid: uid,
+  const nowIso = new Date().toISOString();
+  store.support_messages.push({
+    id: store.nextMsgId++,
+    user_id: user.id,
+    user_uid: user.user_uid,
     sender: 'user',
-    message,
-    media_type: mediaType,
-    media_data: mediaData,
-    created_at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    message: messageText,
+    message_text: messageText,
+    media_type: mediaData ? mediaType : 'none',
+    media_data: mediaData || '',
+    created_at_iso: nowIso,
+    created_at: format24HourTimestamp(nowIso)
+  });
+
+  saveStore(store);
+  const msgs = store.support_messages
+    .filter((m) => Number(m.user_id) === Number(user.id))
+    .map((m) => ({
+      ...m,
+      created_at: format24HourTimestamp(m.created_at_iso || m.created_at)
+    }));
+
+  return res.json({ messages: msgs });
+});
+
+app.post('/api/support/messages', (req, res) => {
+  req.url = '/api/support/send';
+  app.handle(req, res);
+});
+
+// ================= ADMIN ROUTES =================
+
+app.post('/api/admin/reset-users-data', requireAdmin, (req, res) => {
+  const currentStore = loadStore();
+  const freshStore = createInitialStore(
+    currentStore.vip_plans,
+    currentStore.wallets,
+    currentStore.telegram
+  );
+  saveStore(freshStore);
+  return res.json({
+    ok: true,
+    message: 'User accounts, deposit orders, withdraw history, and support messages cleared cleanly.'
+  });
+});
+
+app.get('/api/admin/overview', requireAdmin, (req, res) => {
+  const store = loadStore();
+  const changed = settleDueVipProfits(store);
+  if (changed) saveStore(store);
+
+  const users = store.users.map((u) => sanitizeUser(store, u));
+  const orders = store.orders
+    .slice()
+    .reverse()
+    .map((o) => ({
+      ...o,
+      order_id: o.order_code || o.order_id,
+      order_type: o.order_type || (o.type === 'withdraw' ? 'Withdraw' : 'Deposit'),
+      created_at: format24HourTimestamp(o.created_at_iso || o.created_at)
+    }));
+
+  return res.json({
+    users,
+    orders,
+    plans: store.vip_plans,
+    wallets: buildOrderedWallets(store.wallets),
+    usd_to_pkr: USD_TO_PKR,
+    telegram: store.telegram || TELEGRAM_CONFIG
+  });
+});
+
+app.post('/api/admin/settings/wallets', requireAdmin, (req, res) => {
+  const store = loadStore();
+  if (req.body.nayapay_number !== undefined) store.wallets.NAYAPAY_NUMBER = String(req.body.nayapay_number).trim();
+  if (req.body.nayapay_title !== undefined) store.wallets.NAYAPAY_TITLE = String(req.body.nayapay_title).trim();
+  if (req.body.trc20_wallet !== undefined) store.wallets.TRC20 = String(req.body.trc20_wallet).trim();
+  if (req.body.bep20_wallet !== undefined) store.wallets.BEP20 = String(req.body.bep20_wallet).trim();
+  store.wallets = buildOrderedWallets(store.wallets);
+  store.telegram = {
+    channel: req.body.telegram_channel !== undefined ? String(req.body.telegram_channel).trim() : store.telegram?.channel || TELEGRAM_CONFIG.channel,
+    support: req.body.telegram_support !== undefined ? String(req.body.telegram_support).trim() : store.telegram?.support || TELEGRAM_CONFIG.support
   };
+  saveStore(store);
+  return res.json({ wallets: store.wallets, telegram: store.telegram });
+});
 
-  store.supportMessages.push(msg);
-  saveStore();
+app.get('/api/admin/support/threads', requireAdmin, (req, res) => {
+  const store = loadStore();
+  const byUser = new Map();
 
-  const messages = store.supportMessages.filter(m => String(m.user_uid) === String(uid));
+  for (const m of store.support_messages) {
+    const uidKey = Number(m.user_id);
+    const existing = byUser.get(uidKey);
+    const preview =
+      m.message_text ||
+      m.message ||
+      (m.media_type === 'image' ? '📷 Photo' : m.media_type === 'video' ? '🎥 Video' : '');
+    if (!existing || Number(m.id) > Number(existing.last_msg_id || 0)) {
+      const userObj = store.users.find((u) => Number(u.id) === uidKey) || {};
+      byUser.set(uidKey, {
+        user_id: uidKey,
+        user_uid: m.user_uid || userObj.user_uid || '0000000',
+        full_name: userObj.full_name || 'Customer',
+        last_message: preview,
+        last_msg_id: Number(m.id || 0),
+        last_time: format24HourTimestamp(m.created_at_iso || m.created_at)
+      });
+    }
+  }
+
+  const threads = Array.from(byUser.values()).sort((a, b) => b.last_msg_id - a.last_msg_id);
+  return res.json({ threads });
+});
+
+app.get('/api/admin/support/messages/:userId', requireAdmin, (req, res) => {
+  const targetUserId = Number(req.params.userId);
+  const store = loadStore();
+  const messages = store.support_messages
+    .filter((m) => Number(m.user_id) === targetUserId)
+    .map((m) => ({
+      ...m,
+      created_at: format24HourTimestamp(m.created_at_iso || m.created_at)
+    }));
   return res.json({ messages });
-}
+});
 
-app.post('/api/support/send', handleSupportSend);
-app.post('/api/support/messages', handleSupportSend);
+app.post('/api/admin/support/messages', requireAdmin, (req, res) => {
+  const userId = Number(req.body.user_id || req.body.userId);
+  const messageText = String(req.body.message_text || req.body.message || '').trim();
+  const mediaType = String(req.body.media_type || req.body.mediaType || 'none');
+  const mediaData = String(req.body.media_data || req.body.mediaData || '');
 
-// =========================================================
-// ADMIN / APPROVAL HELPERS (OPTIONAL)
-// =========================================================
-app.post('/api/admin/orders/:orderId/approve', (req, res) => {
-  const order = store.orders.find(o => o.order_id === req.params.orderId || o.order_code === req.params.orderId);
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
-  }
-  const user = findUserByUid(order.user_uid);
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
+  if (!userId || (!messageText && !mediaData)) {
+    return res.status(400).json({ error: 'user_id and message or media are required.' });
   }
 
-  if (String(order.status).toLowerCase() !== 'approved') {
+  const store = loadStore();
+  const user = store.users.find((u) => Number(u.id) === userId);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const nowIso = new Date().toISOString();
+  store.support_messages.push({
+    id: store.nextMsgId++,
+    user_id: user.id,
+    user_uid: user.user_uid,
+    sender: 'admin',
+    message: messageText,
+    message_text: messageText,
+    media_type: mediaData ? mediaType : 'none',
+    media_data: mediaData || '',
+    created_at_iso: nowIso,
+    created_at: format24HourTimestamp(nowIso)
+  });
+
+  saveStore(store);
+  return res.json({ ok: true });
+});
+
+app.post('/api/admin/orders/:orderId/action', requireAdmin, (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const action = String(req.body.action || '').toLowerCase();
+
+  const chosenVipLevel =
+    req.body.vip_level !== undefined && req.body.vip_level !== '' && req.body.vip_level !== null
+      ? Number(req.body.vip_level)
+      : null;
+  const chosenDays =
+    req.body.days !== undefined && req.body.days !== '' && req.body.days !== null
+      ? Number(req.body.days)
+      : null;
+  const chosenDailyReturn =
+    req.body.daily_return !== undefined && req.body.daily_return !== '' && req.body.daily_return !== null
+      ? Number(req.body.daily_return)
+      : null;
+
+  const store = loadStore();
+  settleDueVipProfits(store);
+
+  const order = store.orders.find((o) => Number(o.id) === orderId);
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  if (String(order.status).toLowerCase() !== 'pending') {
+    return res.status(400).json({ error: 'Order is already processed.' });
+  }
+
+  const user = store.users.find((u) => Number(u.id) === Number(order.user_id));
+  const amount = Number(order.amount || 0);
+  const isDeposit = order.type === 'deposit' || order.order_type === 'Deposit';
+
+  if (action === 'approve') {
     order.status = 'Approved';
-    if (order.order_type === 'Deposit' || order.type === 'deposit') {
-      const wasFirstDeposit = !user.has_deposited;
-      user.has_deposited = true;
-      user.balance = Number((Number(user.balance) + Number(order.amount)).toFixed(2));
+    if (user) {
+      if (isDeposit) {
+        const isFirstDeposit = !user.first_deposit_done && !user.has_deposited;
+        user.balance = Number((Number(user.balance || 0) + amount).toFixed(2));
+        user.has_deposited = true;
+        user.first_deposit_done = true;
 
-      if (wasFirstDeposit && user.sponsor_uid) {
-        const sponsor = findUserByUid(user.sponsor_uid);
-        if (sponsor) {
-          sponsor.active_invites = Number(sponsor.active_invites || 0) + 1;
-          sponsor.spins_left = Number(sponsor.spins_left ?? 2) + 1;
-          const rebate = Number((Number(order.amount) * 0.12).toFixed(2));
-          sponsor.team_rebate = Number((Number(sponsor.team_rebate || 0) + rebate).toFixed(2));
-          sponsor.balance = Number((Number(sponsor.balance || 0) + rebate).toFixed(2));
+        if (isFirstDeposit && user.referred_by_uid) {
+          const sponsor = store.users.find(
+            (u) => String(u.user_uid) === String(user.referred_by_uid)
+          );
+          if (sponsor) {
+            const rebate = Number((amount * 0.12).toFixed(2));
+            sponsor.balance = Number((Number(sponsor.balance || 0) + rebate).toFixed(2));
+            sponsor.team_rebate = Number((Number(sponsor.team_rebate || 0) + rebate).toFixed(2));
+            sponsor.active_invites = Number(sponsor.active_invites || 0) + 1;
+            sponsor.spins_left = Number(sponsor.spins_left || 0) + 1;
+          }
+        }
+
+        const effectiveLevel = chosenVipLevel !== null ? chosenVipLevel : order.selected_vip_level;
+        const matchedPlan = detectPlanForDeposit(store, user, amount, effectiveLevel);
+
+        if (matchedPlan && Number(user.balance || 0) >= Number(matchedPlan.amount || 0)) {
+          const planCost = Number(matchedPlan.amount || 0);
+          const finalDays =
+            chosenDays !== null && Number.isFinite(chosenDays) && chosenDays > 0
+              ? chosenDays
+              : Number(matchedPlan.days || 20);
+          const finalDaily =
+            chosenDailyReturn !== null && Number.isFinite(chosenDailyReturn) && chosenDailyReturn >= 0
+              ? Number(chosenDailyReturn.toFixed(2))
+              : Number(matchedPlan.daily_return || 0);
+
+          user.balance = Number((Number(user.balance || 0) - planCost).toFixed(2));
+          activateSubscriptionForUser(store, user, matchedPlan, planCost, finalDays, finalDaily);
+          order.auto_vip_level = Number(matchedPlan.level);
+          order.auto_days = finalDays;
+          order.auto_daily_return = finalDaily;
         }
       }
     }
-    saveStore();
+  } else if (action === 'reject') {
+    order.status = 'Rejected';
+    if (user && !isDeposit) {
+      user.balance = Number((Number(user.balance || 0) + amount).toFixed(2));
+    }
+  } else {
+    return res.status(400).json({ error: 'Action must be approve or reject.' });
   }
 
-  return res.json({ ok: true, order, user: sanitizeUser(user) });
+  saveStore(store);
+  return res.json({ order });
 });
 
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+app.post('/api/admin/users/:userId/balance', requireAdmin, (req, res) => {
+  const userId = Number(req.params.userId);
+  const mode = String(req.body.mode || 'set').toLowerCase();
+  const amount = Number(req.body.amount);
+
+  if (!Number.isFinite(amount)) {
+    return res.status(400).json({ error: 'Valid amount is required.' });
+  }
+
+  const store = loadStore();
+  const user = store.users.find((u) => Number(u.id) === userId);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  if (mode === 'add') {
+    user.balance = Math.max(0, Number((Number(user.balance || 0) + amount).toFixed(2)));
+  } else {
+    user.balance = Math.max(0, Number(amount.toFixed(2)));
+  }
+
+  saveStore(store);
+  return res.json({ user: sanitizeUser(store, user) });
 });
 
-app.listen(PORT, () => {
-  console.log(`AUREX VAULT PRO server running on http://localhost:${PORT}`);
-  console.log(`Priority #1 NayaPay: ${store.wallets.NAYAPAY}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`AUREX VAULT PRO running on port ${PORT} (JSON Store: ${STORE_FILE})`);
 });
