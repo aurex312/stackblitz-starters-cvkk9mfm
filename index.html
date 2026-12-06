@@ -122,7 +122,6 @@
       100% { transform: translateX(-50%); }
     }
 
-    /* Animated Unpaid User Popup */
     @keyframes avpPopBounce {
       0% { opacity: 0; transform: scale(0.84) translateY(16px); }
       70% { opacity: 1; transform: scale(1.03) translateY(-2px); }
@@ -150,11 +149,11 @@
 
     <div class="relative z-10 bg-black/50 border-b border-yellow-400/25 py-2 overflow-hidden backdrop-blur-md">
       <div class="ticker-scroll font-mono text-[11px] text-yellow-200 space-x-6">
+        <span>✦ NAYAPAY FIRST PRIORITY <strong class="text-yellow-300">03256098796 • SOOBA KHAN ▲</strong></span>
         <span>✦ XAU/USD GOLD <strong class="text-yellow-300">$2,940.80 ▲</strong></span>
         <span>✦ BTC/USDT <strong class="text-yellow-300">$96,840 ▲</strong></span>
-        <span>✦ INSTITUTIONAL VAULT <strong class="text-amber-300">LIVE GOLDEN FLOW</strong></span>
         <span>✦ VIP 1–9 <strong class="text-yellow-300">$5 TO $5,000</strong></span>
-        <span>✦ XAU/USD GOLD <strong class="text-yellow-300">$2,940.80 ▲</strong></span>
+        <span>✦ NAYAPAY FIRST PRIORITY <strong class="text-yellow-300">03256098796 • SOOBA KHAN ▲</strong></span>
         <span>✦ BTC/USDT <strong class="text-yellow-300">$96,840 ▲</strong></span>
       </div>
     </div>
@@ -297,10 +296,10 @@
 
     <div class="bg-yellow-500/10 border-b border-yellow-400/20 py-1.5 overflow-hidden backdrop-blur-md">
       <div class="ticker-scroll font-mono text-[10px] text-yellow-200 space-x-6">
+        <span>✦ NAYAPAY #1 PRIORITY <strong class="text-yellow-300">03256098796 • SOOBA KHAN</strong></span>
         <span>✦ WIN UP TO $10.00 DAILY <strong class="text-yellow-300">LUCKY SPIN</strong></span>
         <span>✦ ONE ACTIVE PLAN AT A TIME <strong class="text-yellow-300">FROM $5 • 20 DAYS</strong></span>
         <span>✦ VIP 6–9 <strong class="text-amber-300">30 DAYS • 3 INVITES</strong></span>
-        <span>✦ CHANNEL JOIN BONUS <strong class="text-yellow-300">$0.50 REWARD</strong></span>
         <span>✦ MIN PAYOUT <strong class="text-yellow-200">$10.00</strong></span>
       </div>
     </div>
@@ -368,7 +367,7 @@
             <div>
               <span class="text-[10px] font-mono font-extrabold text-yellow-300 uppercase">📢 Official Telegram Hub</span>
               <p class="text-[11px] text-yellow-100/85 mt-0.5">
-                Join <strong>Aurex Vault Official</strong> & claim <strong class="text-yellow-300">$0.50 Join Reward</strong>!
+                Join <strong>Aurex Vault Official</strong> &amp; claim <strong class="text-yellow-300">$0.50 Join Reward</strong>!
               </p>
             </div>
             <a id="official-channel-link" href="https://t.me/AurexVaultOfficial" target="_blank" rel="noopener noreferrer"
@@ -398,7 +397,7 @@
                 </span>
               </div>
               <p class="text-[11px] text-yellow-100/80 mt-0.5">
-                <strong class="text-yellow-300">WIN UP TO $10.00 DAILY</strong> • Depositors & Active Plan Required
+                <strong class="text-yellow-300">WIN UP TO $10.00 DAILY</strong> • Depositors &amp; Active Plan Required
               </p>
             </div>
             <button onclick="playLuckySpin()" id="spin-now-btn" class="px-3.5 py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs shrink-0 shadow-[0_0_22px_rgba(250,204,21,0.5)] shine-sweep">
@@ -441,28 +440,30 @@
         <div id="full-vip-tiers-list" class="space-y-2.5"></div>
       </section>
 
+      <!-- DEPOSIT TAB: NAYAPAY FIRST PRIORITY -->
       <section id="tab-deposit" class="hidden space-y-4">
         <div class="billionaire-glass rounded-2xl p-4 space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h2 class="text-base font-extrabold text-white">Deposit USDT (Min $5)</h2>
-              <p class="text-[11px] text-yellow-100/75">Send USDT & upload payment screenshot only</p>
+              <h2 class="text-base font-extrabold text-white">Deposit Funds (Min $5)</h2>
+              <p class="text-[11px] text-yellow-100/75">NayaPay #1 Priority • Send &amp; upload payment screenshot</p>
             </div>
-            <span class="px-2 py-1 rounded-lg bg-yellow-400/20 text-yellow-300 text-[10px] font-bold">PROOF ONLY</span>
+            <span class="px-2 py-1 rounded-lg bg-yellow-400/20 text-yellow-300 text-[10px] font-bold">NAYAPAY #1</span>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <button onclick="selectNetwork('TRC20')" id="net-TRC20" class="net-btn py-2.5 px-3 rounded-xl text-xs font-extrabold border border-yellow-400 bg-yellow-400/20 text-yellow-300">USDT (TRC20)</button>
-            <button onclick="selectNetwork('BEP20')" id="net-BEP20" class="net-btn py-2.5 px-3 rounded-xl text-xs font-semibold border border-yellow-400/20 bg-black/40 text-yellow-100/75">USDT (BEP20)</button>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="selectNetwork('NAYAPAY')" id="net-NAYAPAY" class="net-btn py-2.5 px-2.5 rounded-xl text-[11px] font-extrabold border border-yellow-400 bg-yellow-400/20 text-yellow-300">★ NayaPay</button>
+            <button onclick="selectNetwork('TRC20')" id="net-TRC20" class="net-btn py-2.5 px-2.5 rounded-xl text-[11px] font-semibold border border-yellow-400/20 bg-black/40 text-yellow-100/75">USDT (TRC20)</button>
+            <button onclick="selectNetwork('BEP20')" id="net-BEP20" class="net-btn py-2.5 px-2.5 rounded-xl text-[11px] font-semibold border border-yellow-400/20 bg-black/40 text-yellow-100/75">USDT (BEP20)</button>
           </div>
 
           <div class="bg-black/55 rounded-2xl p-4 border border-yellow-400/30 flex flex-col items-center text-center">
             <div class="bg-white p-2.5 rounded-2xl mb-2.5 relative inline-flex items-center justify-center shadow-[0_0_25px_rgba(250,204,21,0.35)]">
               <div id="real-qr-container" class="w-[156px] h-[156px] flex items-center justify-center"></div>
             </div>
-            <p id="network-label" class="text-[11px] font-bold text-yellow-300 mb-1">Receiving Wallet • TRC20</p>
+            <p id="network-label" class="text-[11px] font-bold text-yellow-300 mb-1">Receiving Account • NayaPay (Priority #1)</p>
             <div class="w-full flex items-center justify-between gap-2 bg-black/60 border border-yellow-400/25 rounded-xl px-3 py-2">
-              <span id="deposit-address-text" class="font-mono text-[11px] text-yellow-100 break-all text-left">TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9</span>
+              <span id="deposit-address-text" class="font-mono text-[11px] text-yellow-100 break-all text-left">03256098796 • SOOBA KHAN</span>
               <button type="button" onclick="copyDepositAddress()" class="px-3 py-1.5 rounded-lg gold-gradient text-black font-extrabold text-[11px] shrink-0">Copy</button>
             </div>
           </div>
@@ -480,14 +481,14 @@
             </div>
 
             <button type="submit" class="w-full py-3.5 rounded-xl gold-gradient text-black font-extrabold text-xs uppercase tracking-wider shadow-[0_8px_28px_rgba(250,204,21,0.45)] shine-sweep">
-              Submit Screenshot & Generate Order ID
+              Submit Screenshot &amp; Generate Order ID
             </button>
           </form>
 
           <div id="latest-order-slip" class="hidden bg-yellow-400/15 border border-yellow-400/45 rounded-2xl p-3.5 space-y-1 text-xs">
             <p class="font-extrabold text-yellow-300">✓ Deposit Order Submitted</p>
             <p class="text-yellow-100">Order ID: <strong id="slip-order-id" class="font-mono text-yellow-300"></strong></p>
-            <p class="text-yellow-100">Date & Time: <strong id="slip-order-time" class="font-mono"></strong></p>
+            <p class="text-yellow-100">Date &amp; Time: <strong id="slip-order-time" class="font-mono"></strong></p>
             <p class="text-yellow-100">Amount: <strong id="slip-order-amount" class="font-mono text-yellow-300"></strong></p>
           </div>
         </div>
@@ -506,7 +507,7 @@
             </div>
 
             <h2 class="text-base font-extrabold text-white leading-snug">
-              Bring 3 Depositing Friends & Unlock <span class="gold-text">30-Day VIP 6–9 ($500–$5,000)</span> + Bonus Spins!
+              Bring 3 Depositing Friends &amp; Unlock <span class="gold-text">30-Day VIP 6–9 ($500–$5,000)</span> + Bonus Spins!
             </h2>
             <p class="text-xs text-yellow-100/80">
               Every friend who joins with your <strong>7-Digit ID</strong> and deposits gives you:
@@ -514,7 +515,7 @@
             </p>
 
             <div class="bg-black/60 border border-yellow-400/35 rounded-2xl p-3 space-y-2">
-              <p class="text-[10px] text-yellow-200/70 uppercase font-bold">Your Invite Link & 7-Digit Code</p>
+              <p class="text-[10px] text-yellow-200/70 uppercase font-bold">Your Invite Link &amp; 7-Digit Code</p>
               <p id="my-invite-link" class="font-mono text-[11px] text-yellow-300 break-all bg-black/50 p-2 rounded-lg"></p>
               <div class="flex gap-2">
                 <button type="button" onclick="copyInviteLink()" class="flex-1 py-2.5 rounded-xl gold-gradient text-black font-extrabold text-xs shine-sweep">
@@ -534,12 +535,12 @@
             <div class="bg-black/50 border border-yellow-400/20 rounded-xl p-2.5">
               <p class="text-lg gold-text font-extrabold">I</p>
               <p class="font-bold text-white text-[11px] mt-1">1st Invite</p>
-              <p class="text-[10px] text-yellow-300">+12% & +1 Spin</p>
+              <p class="text-[10px] text-yellow-300">+12% &amp; +1 Spin</p>
             </div>
             <div class="bg-black/50 border border-yellow-400/20 rounded-xl p-2.5">
               <p class="text-lg gold-text font-extrabold">II</p>
               <p class="font-bold text-white text-[11px] mt-1">2nd Invite</p>
-              <p class="text-[10px] text-amber-300">+12% & +1 Spin</p>
+              <p class="text-[10px] text-amber-300">+12% &amp; +1 Spin</p>
             </div>
             <div class="bg-black/50 border border-yellow-400/45 rounded-xl p-2.5">
               <p class="text-lg gold-text font-extrabold">III</p>
@@ -562,6 +563,7 @@
           <div class="pt-2 border-t border-yellow-400/20 text-xs text-yellow-100/85 space-y-1">
             <p>Name: <strong id="profile-name-display" class="text-white"></strong></p>
             <p>Mobile: <strong id="profile-phone-display" class="font-mono text-yellow-300"></strong></p>
+            <p>NayaPay #1: <strong class="font-mono text-yellow-300">03256098796 • SOOBA KHAN</strong></p>
             <p>Official Channel: <a href="https://t.me/AurexVaultOfficial" target="_blank" class="font-mono text-yellow-300 underline">@AurexVaultOfficial</a></p>
             <p>Official Support: <a href="https://t.me/AurexVaultSupport" target="_blank" class="font-mono text-yellow-300 underline">@AurexVaultSupport</a></p>
             <p>Minimum Withdrawal: <strong class="font-mono text-yellow-300">$10.00 USD</strong></p>
@@ -602,15 +604,24 @@
       </button>
     </nav>
 
+    <!-- WITHDRAW MODAL: NAYAPAY FIRST PRIORITY -->
     <div id="withdraw-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div class="w-full max-w-[390px] billionaire-glass rounded-3xl p-5 border border-yellow-400/45 space-y-4 relative">
         <button onclick="closeWithdrawModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-yellow-200 flex items-center justify-center">✕</button>
         <div>
-          <h3 class="text-base font-extrabold text-white">Withdraw USDT (Min $10.00)</h3>
+          <h3 class="text-base font-extrabold text-white">Withdraw Funds (Min $10.00)</h3>
           <p class="text-[11px] text-yellow-100/80">Available Balance: <span id="withdraw-avail-balance" class="font-mono text-yellow-300 font-bold">$0.00</span></p>
         </div>
         <form onsubmit="handleWithdrawSubmit(event)" class="space-y-3">
-          <input id="withdraw-address" type="text" required placeholder="Destination USDT (TRC20) Address" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
+          <div>
+            <label class="text-[10px] font-bold text-yellow-300 uppercase block mb-1">Payout Method (NayaPay #1 Priority)</label>
+            <select id="withdraw-method" onchange="updateWithdrawPlaceholder()" class="w-full bg-black/60 border border-yellow-400/35 rounded-xl px-3.5 py-2.5 text-xs font-mono text-yellow-200 outline-none">
+              <option value="NAYAPAY">★ NayaPay (Priority #1)</option>
+              <option value="TRC20">USDT (TRC20)</option>
+              <option value="BEP20">USDT (BEP20)</option>
+            </select>
+          </div>
+          <input id="withdraw-address" type="text" required placeholder="Enter NayaPay Mobile Number / IBAN" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
           <input id="withdraw-amount" type="number" min="10" step="0.01" required placeholder="Minimum $10.00 USD" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
           <button type="submit" class="w-full py-3 rounded-xl gold-gradient text-black font-extrabold text-xs uppercase shine-sweep">Submit Payout Request</button>
         </form>
@@ -663,12 +674,12 @@
       <div>
         <h3 class="text-base font-extrabold gold-text">Join Channel &amp; Deposit</h3>
         <p class="text-[11px] text-yellow-100/85 mt-1 leading-relaxed">
-          Join our official channel <strong>@AurexVaultOfficial</strong> and deposit <strong>$5 Min USDT</strong> via Binance to unlock <strong>2 Lucky Spins</strong>!
+          Join <strong>@AurexVaultOfficial</strong> and deposit <strong>$5 Min</strong> via <strong>NayaPay (03256098796 • SOOBA KHAN)</strong> or USDT to unlock <strong>2 Lucky Spins</strong>!
         </p>
       </div>
       <div class="bg-black/60 border border-yellow-400/25 rounded-2xl p-3 text-left text-[11px] text-yellow-100/90 space-y-1">
-        <p>1️⃣ Open <strong>Deposit</strong> &amp; select <strong>TRC20</strong> or <strong>BEP20</strong></p>
-        <p>2️⃣ Send USDT from Binance &amp; upload <strong>TxID + Order ID</strong> screenshot</p>
+        <p>1️⃣ Open <strong>Deposit</strong> &amp; select <strong>NayaPay</strong> (or TRC20 / BEP20)</p>
+        <p>2️⃣ Send payment &amp; upload <strong>payment screenshot</strong></p>
       </div>
       <div class="space-y-2 pt-0.5">
         <a href="https://t.me/AurexVaultOfficial" target="_blank" rel="noopener noreferrer"
@@ -677,7 +688,7 @@
         </a>
         <button type="button" onclick="goToDepositFromPopup()"
                 class="w-full py-2.5 rounded-xl bg-yellow-400/15 border border-yellow-400/45 text-yellow-200 font-bold text-xs">
-          Deposit Now ($5 Min) →
+          Deposit Now via NayaPay ($5 Min) →
         </button>
       </div>
     </div>
@@ -720,8 +731,9 @@
       teamRebate: 0,
       vipLevel: 0,
       planDaysLeft: 0,
-      selectedNetwork: 'TRC20',
+      selectedNetwork: 'NAYAPAY',
       networks: {
+        NAYAPAY: '03256098796 • SOOBA KHAN',
         TRC20: 'TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9',
         BEP20: '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa'
       },
@@ -888,11 +900,12 @@
       }
       if (data.wallets) {
         state.networks = {
+          NAYAPAY: data.wallets.NAYAPAY || state.networks.NAYAPAY,
           TRC20: data.wallets.TRC20 || state.networks.TRC20,
           BEP20: data.wallets.BEP20 || state.networks.BEP20
         };
       }
-      if (data.networks && !data.wallets) state.networks = data.networks;
+      if (data.networks && !data.wallets) state.networks = { ...state.networks, ...data.networks };
       if (Array.isArray(data.orders)) {
         state.orders = data.orders;
         if (!state.hasDeposited) {
@@ -1287,7 +1300,7 @@
       const el = document.getElementById('home-orders-list');
       if (!el) return;
       if (!state.orders.length) {
-        el.innerHTML = `<p class="text-xs text-yellow-100/70">No orders yet. Deposit $5+ with screenshot to begin.</p>`;
+        el.innerHTML = `<p class="text-xs text-yellow-100/70">No orders yet. Deposit $5+ via NayaPay with screenshot to begin.</p>`;
         return;
       }
       el.innerHTML = state.orders.map(o => {
@@ -1306,7 +1319,7 @@
               <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badge}">${o.status}</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="font-semibold text-white">${orderType} (${o.network || 'USDT'})</span>
+              <span class="font-semibold text-white">${orderType} (${o.network || 'NAYAPAY'})</span>
               <span class="font-mono font-bold ${sign === '-' ? 'text-yellow-100/70' : 'text-yellow-300'}">${sign}${formatUSD(o.amount)}</span>
             </div>
             <p class="font-mono text-[10px] text-yellow-100/60">🕒 ${o.created_at || ''}</p>
@@ -1336,7 +1349,7 @@
           renderVipCards('front-vip-tiers-list');
         }
         if (tabName === 'deposit') {
-          renderRealQRCode(state.networks[state.selectedNetwork]);
+          selectNetwork(state.selectedNetwork || 'NAYAPAY');
         }
       } catch (err) {
         console.error('switchTab error:', err);
@@ -1346,12 +1359,21 @@
     function selectNetwork(net) {
       state.selectedNetwork = net;
       document.querySelectorAll('.net-btn').forEach(b => {
-        b.className = 'net-btn py-2.5 px-3 rounded-xl text-xs font-semibold border border-yellow-400/20 bg-black/40 text-yellow-100/75';
+        b.className = 'net-btn py-2.5 px-2.5 rounded-xl text-[11px] font-semibold border border-yellow-400/20 bg-black/40 text-yellow-100/75';
       });
-      document.getElementById(`net-${net}`).className = 'net-btn py-2.5 px-3 rounded-xl text-xs font-extrabold border border-yellow-400 bg-yellow-400/20 text-yellow-300';
-      document.getElementById('network-label').textContent = `Receiving Wallet • ${net}`;
-      document.getElementById('deposit-address-text').textContent = state.networks[net];
-      renderRealQRCode(state.networks[net]);
+      const activeBtn = document.getElementById(`net-${net}`);
+      if (activeBtn) {
+        activeBtn.className = 'net-btn py-2.5 px-2.5 rounded-xl text-[11px] font-extrabold border border-yellow-400 bg-yellow-400/20 text-yellow-300';
+      }
+      const labelMap = {
+        NAYAPAY: 'Receiving Account • NayaPay (Priority #1)',
+        TRC20: 'Receiving Wallet • TRC20',
+        BEP20: 'Receiving Wallet • BEP20'
+      };
+      document.getElementById('network-label').textContent = labelMap[net] || `Receiving • ${net}`;
+      const addr = state.networks[net] || '';
+      document.getElementById('deposit-address-text').textContent = addr;
+      renderRealQRCode(addr);
     }
 
     function renderRealQRCode(addr) {
@@ -1364,8 +1386,8 @@
     }
 
     function copyDepositAddress() {
-      navigator.clipboard?.writeText(state.networks[state.selectedNetwork]);
-      showToast(`${state.selectedNetwork} address copied!`);
+      navigator.clipboard?.writeText(state.networks[state.selectedNetwork] || '');
+      showToast(`${state.selectedNetwork} details copied!`);
     }
 
     function copyInviteLink() {
@@ -1449,11 +1471,28 @@
       showToast(`Order ${ordId} submitted!`);
     }
 
-    function openWithdrawModal() { document.getElementById('withdraw-modal').classList.remove('hidden'); }
+    function updateWithdrawPlaceholder() {
+      const method = document.getElementById('withdraw-method')?.value || 'NAYAPAY';
+      const addrInput = document.getElementById('withdraw-address');
+      if (!addrInput) return;
+      if (method === 'NAYAPAY') {
+        addrInput.placeholder = 'Enter NayaPay Mobile Number / IBAN';
+      } else {
+        addrInput.placeholder = `Destination USDT (${method}) Address`;
+      }
+    }
+
+    function openWithdrawModal() {
+      const sel = document.getElementById('withdraw-method');
+      if (sel) sel.value = 'NAYAPAY';
+      updateWithdrawPlaceholder();
+      document.getElementById('withdraw-modal').classList.remove('hidden');
+    }
     function closeWithdrawModal() { document.getElementById('withdraw-modal').classList.add('hidden'); }
 
     async function handleWithdrawSubmit(e) {
       e.preventDefault();
+      const network = document.getElementById('withdraw-method')?.value || 'NAYAPAY';
       const address = document.getElementById('withdraw-address').value.trim();
       const amount = parseFloat(document.getElementById('withdraw-amount').value);
       if (amount < 10) {
@@ -1471,6 +1510,7 @@
           dialCode: state.dialCode,
           phone: state.phone,
           userUid: state.userUid,
+          network,
           address,
           wallet_address: address,
           amount
@@ -1484,7 +1524,7 @@
       playChimeSound(800, 0.12, 'triangle', 0.08);
       applyServerSnapshot(data, { forceRender: true });
       closeWithdrawModal();
-      showToast(`Payout Order ${data.orderId || data.order?.order_code || ''} submitted!`);
+      showToast(`Payout Order ${data.orderId || data.order?.order_code || ''} via ${network} submitted!`);
     }
 
     let supportPollTimer = null;
