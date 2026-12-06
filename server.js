@@ -7,13 +7,14 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'AUREX-ADMIN-2026';
 const TOKEN_SECRET = process.env.TOKEN_SECRET || 'AUREX-VAULT-TOKEN-SECRET-2026';
+const USD_TO_PKR = Number(process.env.USD_TO_PKR || 280);
 
 // Persistent storage directory: Railway Volume (/data) or DATA_DIR env variable
 const DATA_DIR = process.env.DATA_DIR || (fs.existsSync('/data') ? '/data' : __dirname);
 const STORE_FILE = path.join(DATA_DIR, 'aurex_data.json');
 
 const DEFAULT_VIP_PLANS = [
-  { level: 1, name: 'VIP 1 • Micro Scalper', amount: 10, days: 20, daily_return: 0.85, min_invites: 0 },
+  { level: 1, name: 'VIP 1 • Micro Scalper', amount: 5, days: 20, daily_return: 0.42, min_invites: 0 },
   { level: 2, name: 'VIP 2 • Bronze Node', amount: 25, days: 20, daily_return: 2.25, min_invites: 0 },
   { level: 3, name: 'VIP 3 • Silver Pulse', amount: 50, days: 20, daily_return: 4.75, min_invites: 0 },
   { level: 4, name: 'VIP 4 • Gold Matrix', amount: 100, days: 20, daily_return: 10.0, min_invites: 0 },
@@ -26,7 +27,9 @@ const DEFAULT_VIP_PLANS = [
 
 const DEFAULT_WALLETS = {
   TRC20: process.env.WALLET_TRC20 || 'TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9',
-  BEP20: process.env.WALLET_BEP20 || '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa'
+  BEP20: process.env.WALLET_BEP20 || '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa',
+  NAYAPAY_NUMBER: process.env.NAYAPAY_NUMBER || '03256098796',
+  NAYAPAY_TITLE: process.env.NAYAPAY_TITLE || 'sooba khan'
 };
 
 const TELEGRAM_CONFIG = {
@@ -79,13 +82,19 @@ function loadStore() {
     const raw = fs.readFileSync(STORE_FILE, 'utf8');
     const parsed = JSON.parse(raw || '{}');
     const initial = createInitialStore();
+    const plans =
+      Array.isArray(parsed.vip_plans) && parsed.vip_plans.length
+        ? parsed.vip_plans.map((p) =>
+            Number(p.level) === 1 && Number(p.amount) === 10
+              ? { ...p, amount: 5, daily_return: 0.42 }
+              : p
+          )
+        : DEFAULT_VIP_PLANS.map((p) => ({ ...p }));
+
     return {
       ...initial,
       ...parsed,
-      vip_plans:
-        Array.isArray(parsed.vip_plans) && parsed.vip_plans.length
-          ? parsed.vip_plans
-          : DEFAULT_VIP_PLANS.map((p) => ({ ...p })),
+      vip_plans: plans,
       wallets: {
         ...DEFAULT_WALLETS,
         ...(parsed.wallets || {})
@@ -333,7 +342,8 @@ function buildUserPayload(store, user) {
     vip_plans: getPlansForUser(store, user),
     subscriptions: getUserSubscriptionsWithDaysLeft(store, user.id),
     orders: userOrders,
-    wallets: store.wallets,
+    wallets: { ...DEFAULT_WALLETS, ...(store.wallets || {}) },
+    usd_to_pkr: USD_TO_PKR,
     telegram: store.telegram || TELEGRAM_CONFIG
   };
 }
@@ -646,8 +656,8 @@ app.post('/api/orders/deposit', (req, res) => {
   const proofData = String(req.body.proofData || req.body.proof_data || '').trim();
   const selectedVipLevel = req.body.vip_level || req.body.level || null;
 
-  if (!Number.isFinite(amount) || amount < 10) {
-    return res.status(400).json({ error: 'Minimum deposit is $10.00.' });
+  if (!Number.isFinite(amount) || amount < 5) {
+    return res.status(400).json({ error: 'Minimum deposit is $5.00.' });
   }
   if (!proofData) {
     return res.status(400).json({ error: 'Payment screenshot is required.' });
@@ -656,6 +666,7 @@ app.post('/api/orders/deposit', (req, res) => {
   const nowIso = new Date().toISOString();
   const createdAt24h = format24HourTimestamp(nowIso);
   const orderCode = `DEP-${String(store.nextOrderId).padStart(5, '0')}`;
+  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
 
   const order = {
     id: store.nextOrderId++,
@@ -667,6 +678,8 @@ app.post('/api/orders/deposit', (req, res) => {
     order_type: 'Deposit',
     network,
     amount: Number(amount.toFixed(2)),
+    amount_pkr: amountPkr,
+    usd_to_pkr_rate: USD_TO_PKR,
     selected_vip_level: selectedVipLevel ? Number(selectedVipLevel) : null,
     proof_data: proofData,
     status: 'pending',
@@ -694,13 +707,14 @@ app.post('/api/orders/withdraw', (req, res) => {
 
   const amount = Number(req.body.amount);
   const network = String(req.body.network || 'TRC20').trim().toUpperCase();
+  const accountTitle = String(req.body.accountTitle || req.body.account_title || '').trim();
   const walletAddress = String(req.body.address || req.body.wallet_address || '').trim();
 
   if (!Number.isFinite(amount) || amount < 10) {
     return res.status(400).json({ error: 'Minimum withdrawal is $10.00.' });
   }
   if (!walletAddress) {
-    return res.status(400).json({ error: 'Destination wallet address is required.' });
+    return res.status(400).json({ error: 'Destination wallet or account number is required.' });
   }
   if (Number(user.balance || 0) < amount) {
     return res.status(400).json({ error: 'Insufficient balance for withdrawal.' });
@@ -711,6 +725,7 @@ app.post('/api/orders/withdraw', (req, res) => {
   const nowIso = new Date().toISOString();
   const createdAt24h = format24HourTimestamp(nowIso);
   const orderCode = `WDR-${String(store.nextOrderId).padStart(5, '0')}`;
+  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
 
   const order = {
     id: store.nextOrderId++,
@@ -721,8 +736,11 @@ app.post('/api/orders/withdraw', (req, res) => {
     type: 'withdraw',
     order_type: 'Withdraw',
     network,
+    account_title: accountTitle,
     wallet_address: walletAddress,
     amount: Number(amount.toFixed(2)),
+    amount_pkr: amountPkr,
+    usd_to_pkr_rate: USD_TO_PKR,
     status: 'pending',
     created_at_iso: nowIso,
     created_at: createdAt24h
@@ -835,7 +853,8 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
     users,
     orders,
     plans: store.vip_plans,
-    wallets: store.wallets,
+    wallets: { ...DEFAULT_WALLETS, ...(store.wallets || {}) },
+    usd_to_pkr: USD_TO_PKR,
     telegram: store.telegram || TELEGRAM_CONFIG
   });
 });
@@ -844,6 +863,8 @@ app.post('/api/admin/settings/wallets', requireAdmin, (req, res) => {
   const store = loadStore();
   if (req.body.trc20_wallet !== undefined) store.wallets.TRC20 = String(req.body.trc20_wallet).trim();
   if (req.body.bep20_wallet !== undefined) store.wallets.BEP20 = String(req.body.bep20_wallet).trim();
+  if (req.body.nayapay_number !== undefined) store.wallets.NAYAPAY_NUMBER = String(req.body.nayapay_number).trim();
+  if (req.body.nayapay_title !== undefined) store.wallets.NAYAPAY_TITLE = String(req.body.nayapay_title).trim();
   store.telegram = {
     channel: req.body.telegram_channel !== undefined ? String(req.body.telegram_channel).trim() : store.telegram?.channel || TELEGRAM_CONFIG.channel,
     support: req.body.telegram_support !== undefined ? String(req.body.telegram_support).trim() : store.telegram?.support || TELEGRAM_CONFIG.support
@@ -924,7 +945,6 @@ app.post('/api/admin/support/messages', requireAdmin, (req, res) => {
   return res.json({ ok: true });
 });
 
-// Order approve/reject ke waqt admin ka select/edit kiya gaya VIP level, days, aur daily return apply hota hai
 app.post('/api/admin/orders/:orderId/action', requireAdmin, (req, res) => {
   const orderId = Number(req.params.orderId);
   const action = String(req.body.action || '').toLowerCase();
