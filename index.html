@@ -298,14 +298,14 @@
     <div class="bg-yellow-500/10 border-b border-yellow-400/20 py-1.5 overflow-hidden backdrop-blur-md">
       <div class="ticker-scroll font-mono text-[10px] text-yellow-200 space-x-6">
         <span>✦ WIN UP TO $10.00 DAILY <strong class="text-yellow-300">LUCKY SPIN</strong></span>
-        <span>✦ VIP 1–4 <strong class="text-yellow-300">FROM $5 • 20 DAYS OPEN</strong></span>
+        <span>✦ ONE ACTIVE PLAN AT A TIME <strong class="text-yellow-300">FROM $5 • 20 DAYS</strong></span>
         <span>✦ VIP 6–9 <strong class="text-amber-300">30 DAYS • 3 INVITES</strong></span>
         <span>✦ CHANNEL JOIN BONUS <strong class="text-yellow-300">$0.50 REWARD</strong></span>
         <span>✦ MIN PAYOUT <strong class="text-yellow-200">$10.00</strong></span>
       </div>
     </div>
 
-    <main class="flex-1 overflow-y-auto pb-24 px-4 pt-3 space-y-4">
+    <main id="dashboard-scroll-container" class="flex-1 overflow-y-auto pb-24 px-4 pt-3 space-y-4">
 
       <section id="tab-home" class="space-y-4">
         <div class="shining-frame rounded-3xl p-[2px] shadow-[0_18px_45px_rgba(0,0,0,0.65)]">
@@ -414,7 +414,7 @@
               <h2 class="text-sm font-extrabold text-white flex items-center gap-1.5">
                 <span class="gold-text">♛</span> VIP Wealth Tiers ($5 – $5,000)
               </h2>
-              <p class="text-[10px] text-yellow-100/70">First 4 = 20 Days Open • Last 4 = 30 Days (3 Invites)</p>
+              <p class="text-[10px] text-yellow-100/70">1 Active Plan at a Time • First 4 = 20 Days • Last 4 = 30 Days</p>
             </div>
             <span class="text-[10px] font-mono font-bold text-yellow-300">Invites: <span id="front-invites-count">0</span>/3</span>
           </div>
@@ -425,7 +425,7 @@
         <div class="billionaire-glass rounded-2xl p-4">
           <div class="flex items-center justify-between mb-2.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-yellow-200">Recent Order Receipts</h3>
-            <button onclick="syncSessionWithServer()" class="text-[11px] text-yellow-300 font-bold">↻ Refresh</button>
+            <button onclick="syncSessionWithServer(true)" class="text-[11px] text-yellow-300 font-bold">↻ Refresh</button>
           </div>
           <div id="home-orders-list" class="space-y-2"></div>
         </div>
@@ -435,7 +435,7 @@
         <div class="billionaire-glass rounded-2xl p-4 border-yellow-400/40">
           <h2 class="text-base font-extrabold gold-text">All 9 VIP Wealth Plans</h2>
           <p class="text-xs text-yellow-100/80 mt-1">
-            Plans 1–4 ($5, $25, $50, $100) run for <strong>20 Days</strong> for everyone. Plans 6–9 ($500–$5,000) run for <strong>30 Days</strong> and unlock once <strong>3 invited friends deposit</strong>.
+            Only <strong>1 VIP plan can be active at a time</strong>. Plans 1–4 ($5, $25, $50, $100) run for <strong>20 Days</strong>. Plans 6–9 ($500–$5,000) run for <strong>30 Days</strong> and unlock once <strong>3 invited friends deposit</strong>.
           </p>
         </div>
         <div id="full-vip-tiers-list" class="space-y-2.5"></div>
@@ -725,12 +725,15 @@
         TRC20: 'TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9',
         BEP20: '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa'
       },
-      orders: []
+      orders: [],
+      subscriptions: []
     };
 
     let depositProofBase64 = '';
     let userSupportMedia = { type: 'none', data: '', name: '' };
     let lastSupportCount = 0;
+    let lastSnapshotSignature = '';
+    let isActivatingPlan = false;
     let sharedAudioCtx = null;
 
     function playChimeSound(freq = 720, duration = 0.06, type = 'triangle', vol = 0.065) {
@@ -827,7 +830,34 @@
       }
     }
 
-    function applyServerSnapshot(data, isFreshAuth = false) {
+    function computeSnapshotSignature(data) {
+      const u = data.user || {};
+      const ordersArr = Array.isArray(data.orders) ? data.orders : [];
+      const subsArr = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+      return JSON.stringify({
+        uid: u.user_uid,
+        bal: Number(u.balance || 0).toFixed(2),
+        yield: Number(u.today_yield || 0).toFixed(2),
+        rebate: Number(u.team_rebate || 0).toFixed(2),
+        inv: Number(u.active_invites || 0),
+        spins: Number(u.spins_left ?? 2),
+        vip: Number(u.vip_level || 0),
+        days: Number(u.plan_days_left || 0),
+        dep: Boolean(u.has_deposited || u.first_deposit_done),
+        pendingSpin: Number(u.pending_spin_reward || 0).toFixed(2),
+        chan: Boolean(u.channel_reward_claimed),
+        ordLen: ordersArr.length,
+        lastOrd: ordersArr[0] ? `${ordersArr[0].order_id || ordersArr[0].order_code}:${ordersArr[0].status}` : '',
+        subs: subsArr.map(s => `${s.id}:${s.vip_level}:${s.status}`)
+      });
+    }
+
+    function applyServerSnapshot(data, options = {}) {
+      const { isFreshAuth = false, forceRender = true } = options;
+      const sig = computeSnapshotSignature(data);
+      const dataChanged = sig !== lastSnapshotSignature;
+      lastSnapshotSignature = sig;
+
       if (data.token) {
         state.authToken = data.token;
         localStorage.setItem('aurex_token', data.token);
@@ -853,6 +883,9 @@
         state.planDaysLeft = Number(data.user.plan_days_left || 0);
         localStorage.setItem('aurex_user_session', JSON.stringify({ dialCode: state.dialCode, phone: state.phone }));
       }
+      if (Array.isArray(data.subscriptions)) {
+        state.subscriptions = data.subscriptions;
+      }
       if (data.wallets) {
         state.networks = {
           TRC20: data.wallets.TRC20 || state.networks.TRC20,
@@ -863,18 +896,34 @@
       if (Array.isArray(data.orders)) {
         state.orders = data.orders;
         if (!state.hasDeposited) {
-          state.hasDeposited = state.orders.some(o => (o.order_type === 'Deposit' || o.type === 'deposit') && (o.status === 'Approved' || o.status === 'approved'));
+          state.hasDeposited = state.orders.some(
+            o => (o.order_type === 'Deposit' || o.type === 'deposit') &&
+            (o.status === 'Approved' || o.status === 'approved')
+          );
         }
       }
-      enterDashboardUI();
+
+      enterDashboardUI({ resetScroll: isFreshAuth, forceRender: forceRender || dataChanged });
       triggerUnpaidPopupIfNeeded(isFreshAuth);
     }
 
-    function enterDashboardUI() {
-      document.getElementById('auth-gate-screen').classList.add('hidden');
-      document.getElementById('main-app-shell').classList.remove('hidden');
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      updateUI();
+    function enterDashboardUI({ resetScroll = false, forceRender = true } = {}) {
+      const authScreen = document.getElementById('auth-gate-screen');
+      const mainShell = document.getElementById('main-app-shell');
+      const wasHidden = mainShell.classList.contains('hidden');
+
+      authScreen.classList.add('hidden');
+      mainShell.classList.remove('hidden');
+
+      if (resetScroll || wasHidden) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const scroller = document.getElementById('dashboard-scroll-container');
+        if (scroller) scroller.scrollTop = 0;
+      }
+
+      if (forceRender) {
+        updateUI();
+      }
     }
 
     function logoutUser() {
@@ -903,7 +952,7 @@
         return;
       }
       playChimeSound(880, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data, true);
+      applyServerSnapshot(data, { isFreshAuth: true, forceRender: true });
       showToast(`Welcome ${fullName}! Vault active.`);
     }
 
@@ -924,11 +973,12 @@
         return;
       }
       playChimeSound(820, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data, true);
+      applyServerSnapshot(data, { isFreshAuth: true, forceRender: true });
       showToast('Vault unlocked!');
     }
 
-    async function syncSessionWithServer() {
+    async function syncSessionWithServer(forceRender = false) {
+      if (isActivatingPlan) return;
       try {
         if (state.authToken) {
           const profRes = await fetch('/api/user/profile', {
@@ -936,7 +986,7 @@
           });
           if (profRes.ok) {
             const profData = await profRes.json();
-            applyServerSnapshot(profData, false);
+            applyServerSnapshot(profData, { isFreshAuth: false, forceRender });
             return;
           }
         }
@@ -948,11 +998,15 @@
         });
         if (!res.ok) return;
         const data = await res.json();
-        applyServerSnapshot(data, false);
+        applyServerSnapshot(data, { isFreshAuth: false, forceRender });
       } catch (err) {}
     }
 
     function updateUI() {
+      const scroller = document.getElementById('dashboard-scroll-container');
+      const prevScrollTop = scroller ? scroller.scrollTop : 0;
+      const prevWinScroll = window.scrollY;
+
       try {
         document.getElementById('header-uid').textContent = state.userUid;
         document.getElementById('header-balance').textContent = formatUSD(state.balance);
@@ -1008,6 +1062,9 @@
         renderOrders();
       } catch (err) {
         console.error('updateUI error:', err);
+      } finally {
+        if (scroller) scroller.scrollTop = prevScrollTop;
+        window.scrollTo({ top: prevWinScroll, behavior: 'instant' });
       }
     }
 
@@ -1027,12 +1084,12 @@
           'Content-Type': 'application/json',
           ...(state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {})
         },
-        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone, telegramUsername: tgHandle })
+        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone, userUid: state.userUid, telegramUsername: tgHandle })
       });
       if (res.ok) {
         const data = await res.json();
         playChimeSound(880, 0.12, 'triangle', 0.08);
-        applyServerSnapshot(data);
+        applyServerSnapshot(data, { forceRender: true });
         showToast('+$0.50 Channel Join Reward credited!');
         return;
       }
@@ -1047,13 +1104,21 @@
       const el = document.getElementById(targetId);
       if (!el) return;
       try {
+        const activeSub = Array.isArray(state.subscriptions)
+          ? state.subscriptions.find(s => s.status === 'active')
+          : null;
+        const activeLevel = activeSub ? Number(activeSub.vip_level) : Number(state.vipLevel || 0);
+
         el.innerHTML = VIP_PLANS.map(plan => {
-          const isCurrent = Number(state.vipLevel) === Number(plan.level);
+          const isCurrent = activeLevel > 0 && activeLevel === Number(plan.level);
           const isLocked = Number(plan.requiresInvites) > 0 && Number(state.activeInvites) < Number(plan.requiresInvites);
           const totalEst = (Number(plan.daily) * Number(plan.days)).toFixed(2);
+          const buttonLabel = activeLevel > 0
+            ? `Switch to ${plan.name} (${formatUSD(plan.price)})`
+            : `Activate ${plan.name} (${formatUSD(plan.price)})`;
 
           return `
-            <div class="billionaire-glass rounded-2xl p-3.5 ${isLocked ? 'border-amber-500/45' : 'border-yellow-400/35'} space-y-2 shine-sweep">
+            <div class="billionaire-glass rounded-2xl p-3.5 ${isLocked ? 'border-amber-500/45' : isCurrent ? 'border-yellow-300/60' : 'border-yellow-400/35'} space-y-2 shine-sweep">
               <div class="flex items-center justify-between">
                 <div>
                   <div class="flex items-center gap-1.5">
@@ -1071,13 +1136,13 @@
               </div>
               ${
                 isCurrent
-                  ? `<div class="w-full py-2 rounded-xl bg-yellow-400/20 border border-yellow-400/45 text-center text-[11px] font-extrabold text-yellow-200">✓ Active (${plan.days} Days)</div>`
+                  ? `<div class="w-full py-2 rounded-xl bg-yellow-400/20 border border-yellow-400/45 text-center text-[11px] font-extrabold text-yellow-200">✓ Active Plan (${plan.days} Days)</div>`
                   : isLocked
                   ? `<button type="button" onclick="switchTab('team')" class="w-full py-2 rounded-xl bg-amber-500/20 border border-amber-400/45 text-[11px] font-bold text-amber-200">
                        🔒 Invite ${3 - state.activeInvites} More Depositing Friends to Unlock
                      </button>`
                   : `<button type="button" onclick="activatePlan(${plan.level})" class="w-full py-2 rounded-xl gold-gradient text-black font-extrabold text-[11px] uppercase shine-sweep">
-                       Activate ${plan.name} (${formatUSD(plan.price)})
+                       ${buttonLabel}
                      </button>`
               }
             </div>
@@ -1090,9 +1155,11 @@
     }
 
     async function activatePlan(level) {
+      if (isActivatingPlan) return;
       const plan = VIP_PLANS.find(p => Number(p.level) === Number(level));
       if (!plan) return;
 
+      isActivatingPlan = true;
       try {
         let res = await fetch('/api/plans/activate', {
           method: 'POST',
@@ -1100,7 +1167,13 @@
             'Content-Type': 'application/json',
             ...(state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {})
           },
-          body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone, level: Number(level), vip_level: Number(level) })
+          body: JSON.stringify({
+            dialCode: state.dialCode,
+            phone: state.phone,
+            userUid: state.userUid,
+            level: Number(level),
+            vip_level: Number(level)
+          })
         });
 
         if (res.status === 404) {
@@ -1110,7 +1183,13 @@
               'Content-Type': 'application/json',
               ...(state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {})
             },
-            body: JSON.stringify({ vip_level: Number(level), level: Number(level) })
+            body: JSON.stringify({
+              dialCode: state.dialCode,
+              phone: state.phone,
+              userUid: state.userUid,
+              vip_level: Number(level),
+              level: Number(level)
+            })
           });
         }
 
@@ -1123,19 +1202,14 @@
         }
 
         playChimeSound(920, 0.12, 'triangle', 0.08);
-        if (data.user) {
-          applyServerSnapshot(data);
-        } else {
-          state.balance = Math.max(0, Number((state.balance - plan.price).toFixed(2)));
-          state.vipLevel = Math.max(state.vipLevel, plan.level);
-          state.planDaysLeft = plan.days;
-          updateUI();
-        }
+        applyServerSnapshot(data, { isFreshAuth: false, forceRender: true });
         const activePlanObj = data.plan || plan;
-        showToast(`Activated ${activePlanObj.name} for ${activePlanObj.days} Days!`);
+        showToast(`${activePlanObj.name} activated (1 active plan at a time)!`);
       } catch (err) {
         playChimeSound(250, 0.14, 'sawtooth', 0.08);
         showToast('Error activating VIP plan.', 'info');
+      } finally {
+        isActivatingPlan = false;
       }
     }
 
@@ -1146,7 +1220,7 @@
           'Content-Type': 'application/json',
           ...(state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {})
         },
-        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone })
+        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone, userUid: state.userUid })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1154,7 +1228,7 @@
         return;
       }
       playChimeSound(850, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, { forceRender: true });
       showToast(`Harvested +${formatUSD(data.claimedAmount)}!`);
     }
 
@@ -1185,7 +1259,7 @@
           'Content-Type': 'application/json',
           ...(state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {})
         },
-        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone })
+        body: JSON.stringify({ dialCode: state.dialCode, phone: state.phone, userUid: state.userUid })
       });
       const data = await res.json();
       btn.disabled = false;
@@ -1198,7 +1272,7 @@
 
       const reward = Math.min(0.70, Number(data.reward || pickCappedSpinReward()));
       playChimeSound(990, 0.14, 'triangle', 0.09);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, { forceRender: true });
 
       if (state.vipLevel <= 0) {
         state.pendingSpinReward = Number((state.pendingSpinReward + reward).toFixed(2));
@@ -1254,6 +1328,9 @@
             nav.classList.add(t === tabName ? 'text-yellow-300' : 'text-yellow-100/60');
           }
         });
+        const scroller = document.getElementById('dashboard-scroll-container');
+        if (scroller) scroller.scrollTop = 0;
+
         if (tabName === 'vip') {
           renderVipCards('full-vip-tiers-list');
           renderVipCards('front-vip-tiers-list');
@@ -1343,6 +1420,7 @@
           countryFlag: state.countryFlag,
           dialCode: state.dialCode,
           phone: state.phone,
+          userUid: state.userUid,
           network: state.selectedNetwork,
           amount,
           proofData: depositProofBase64,
@@ -1356,7 +1434,7 @@
       }
 
       playChimeSound(880, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, { forceRender: true });
       const ordId = data.orderId || data.order?.order_code || '';
       const ordTime = data.createdAt || data.order?.created_at || new Date().toLocaleString();
       document.getElementById('slip-order-id').textContent = ordId;
@@ -1392,6 +1470,7 @@
           countryFlag: state.countryFlag,
           dialCode: state.dialCode,
           phone: state.phone,
+          userUid: state.userUid,
           address,
           wallet_address: address,
           amount
@@ -1403,7 +1482,7 @@
         return;
       }
       playChimeSound(800, 0.12, 'triangle', 0.08);
-      applyServerSnapshot(data);
+      applyServerSnapshot(data, { forceRender: true });
       closeWithdrawModal();
       showToast(`Payout Order ${data.orderId || data.order?.order_code || ''} submitted!`);
     }
@@ -1449,8 +1528,10 @@
           const last = msgs[msgs.length - 1];
           if (last.sender === 'admin') playChimeSound(960, 0.12, 'sine', 0.08);
         }
-        lastSupportCount = msgs.length;
-        renderSupportChat(msgs);
+        if (msgs.length !== lastSupportCount) {
+          lastSupportCount = msgs.length;
+          renderSupportChat(msgs);
+        }
       } catch (err) {}
     }
 
@@ -1492,6 +1573,7 @@
         countryFlag: state.countryFlag,
         dialCode: state.dialCode,
         phone: state.phone,
+        userUid: state.userUid,
         message,
         message_text: message,
         mediaType: userSupportMedia.type,
@@ -1656,15 +1738,15 @@
           if (parsed.dialCode && parsed.phone) {
             state.dialCode = parsed.dialCode;
             state.phone = parsed.phone;
-            syncSessionWithServer();
+            syncSessionWithServer(true);
           }
         } catch (e) {}
       } else if (state.authToken) {
-        syncSessionWithServer();
+        syncSessionWithServer(true);
       }
 
       setInterval(() => {
-        if (state.loggedIn) syncSessionWithServer();
+        if (state.loggedIn) syncSessionWithServer(false);
       }, 8000);
     });
   </script>

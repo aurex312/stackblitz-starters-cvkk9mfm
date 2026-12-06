@@ -27,9 +27,7 @@ const DEFAULT_VIP_PLANS = [
 
 const DEFAULT_WALLETS = {
   TRC20: process.env.WALLET_TRC20 || 'TER4vxuCgwKT4cymyC2NRZgVYnvWn6dFC9',
-  BEP20: process.env.WALLET_BEP20 || '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa',
-  NAYAPAY_NUMBER: process.env.NAYAPAY_NUMBER || '03256098796',
-  NAYAPAY_TITLE: process.env.NAYAPAY_TITLE || 'sooba khan'
+  BEP20: process.env.WALLET_BEP20 || '0xe37ab67b88eadcb56c05fe80ebde4ea5786962aa'
 };
 
 const TELEGRAM_CONFIG = {
@@ -183,6 +181,7 @@ function detectPlanForDeposit(store, user, amount, explicitLevel = null) {
   return null;
 }
 
+// Single active plan per user: closes/replaces any prior active plan before activating the new one
 function activateSubscriptionForUser(store, user, plan, customAmount = null, customDays = null, customDaily = null) {
   const cost = customAmount !== null ? Number(customAmount) : Number(plan.amount || 0);
   const days = customDays !== null && Number(customDays) > 0 ? Number(customDays) : Number(plan.days || 20);
@@ -191,17 +190,24 @@ function activateSubscriptionForUser(store, user, plan, customAmount = null, cus
       ? Number(Number(customDaily).toFixed(2))
       : Number(plan.daily_return || 0);
 
-  user.vip_level = Math.max(Number(user.vip_level || 0), Number(plan.level));
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresIso = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
+
+  for (const existingSub of store.vip_subscriptions) {
+    if (Number(existingSub.user_id) === Number(user.id) && existingSub.status === 'active') {
+      existingSub.status = 'replaced';
+      existingSub.replaced_at = nowIso;
+    }
+  }
+
+  user.vip_level = Number(plan.level);
   user.plan_days_left = days;
 
   if (Number(user.pending_spin_reward || 0) > 0) {
     user.balance = Number((Number(user.balance || 0) + Number(user.pending_spin_reward || 0)).toFixed(2));
     user.pending_spin_reward = 0;
   }
-
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  const expiresIso = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
 
   store.vip_subscriptions.push({
     id: store.nextSubId++,
@@ -276,7 +282,10 @@ function getUserSubscriptionsWithDaysLeft(store, userId) {
 
 function sanitizeUser(store, user) {
   const subs = getUserSubscriptionsWithDaysLeft(store, user.id);
-  const activeSub = subs.find((s) => s.status === 'active');
+  const activeSubs = subs.filter((s) => s.status === 'active');
+  const activeSub = activeSubs.length ? activeSubs[activeSubs.length - 1] : null;
+  const effectiveVipLevel = activeSub ? Number(activeSub.vip_level) : Number(user.vip_level || 0);
+
   const hasDeposited =
     Boolean(user.has_deposited || user.first_deposit_done) ||
     store.orders.some(
@@ -307,8 +316,8 @@ function sanitizeUser(store, user) {
     balance: Number(user.balance || 0),
     today_yield: Number(user.today_yield || 0),
     team_rebate: Number(user.team_rebate || 0),
-    vip_level: Number(user.vip_level || 0),
-    plan_days_left: activeSub ? activeSub.days_left : Number(user.plan_days_left || 0),
+    vip_level: effectiveVipLevel,
+    plan_days_left: activeSub ? activeSub.days_left : 0,
     created_at: format24HourTimestamp(user.created_at_iso || user.created_at)
   };
 }
@@ -359,7 +368,12 @@ function findUserFromRequest(store, req) {
   if (rawPhone) {
     const normWithDial = normalizePhone(rawPhone, dialCode);
     const normRaw = normalizePhone(rawPhone);
-    return store.users.find((u) => u.phone === normWithDial || u.phone === normRaw) || null;
+    const matched = store.users.find((u) => u.phone === normWithDial || u.phone === normRaw);
+    if (matched) return matched;
+  }
+  const rawUid = String(req.body?.userUid || req.body?.user_uid || req.query?.userUid || '').trim();
+  if (rawUid) {
+    return store.users.find((u) => String(u.user_uid) === rawUid) || null;
   }
   return null;
 }
@@ -497,7 +511,7 @@ app.get('/api/vip/plans', (req, res) => {
   return res.json({ plans: getPlansForUser(store, user) });
 });
 
-// ================= VIP PLANS & HARVEST ROUTES =================
+// ================= VIP PLANS & HARVEST ROUTES (ONE ACTIVE PLAN AT A TIME) =================
 
 function handlePlanActivation(req, res) {
   const level = Number(req.body.level || req.body.vip_level);
@@ -506,7 +520,7 @@ function handlePlanActivation(req, res) {
 
   const user = findUserFromRequest(store, req);
   if (!user) {
-    return res.status(404).json({ error: 'User not found.' });
+    return res.status(404).json({ error: 'User not found. Please sign in again.' });
   }
 
   const plan = store.vip_plans.find((p) => Number(p.level) === level);
@@ -522,16 +536,35 @@ function handlePlanActivation(req, res) {
   }
 
   const cost = Number(plan.amount || 0);
-  if (Number(user.balance || 0) < cost) {
+  const currentBal = Number(user.balance || 0);
+  if (currentBal < cost) {
     return res.status(400).json({
-      error: `Insufficient balance ($${Number(user.balance || 0).toFixed(2)}). Please deposit $${cost.toFixed(2)} first.`
+      error: `Insufficient balance ($${currentBal.toFixed(2)}). Please deposit $${cost.toFixed(2)} first.`
     });
   }
 
-  user.balance = Number((Number(user.balance || 0) - cost).toFixed(2));
+  user.balance = Number((currentBal - cost).toFixed(2));
   activateSubscriptionForUser(store, user, plan, cost);
 
+  const nowIso = new Date().toISOString();
+  const orderCode = `PLN-${String(store.nextOrderId).padStart(5, '0')}`;
+  store.orders.push({
+    id: store.nextOrderId++,
+    order_code: orderCode,
+    order_id: orderCode,
+    user_id: user.id,
+    user_uid: user.user_uid,
+    type: 'plan',
+    order_type: 'Plan Activation',
+    network: 'PLAN',
+    amount: Number(cost.toFixed(2)),
+    status: 'Approved',
+    created_at_iso: nowIso,
+    created_at: format24HourTimestamp(nowIso)
+  });
+
   saveStore(store);
+
   return res.json({
     ...buildUserPayload(store, user),
     plan: {
@@ -539,7 +572,7 @@ function handlePlanActivation(req, res) {
       price: cost,
       daily: Number(plan.daily_return || 0)
     },
-    message: `${plan.name} activated! Daily profit $${Number(plan.daily_return || 0).toFixed(2)} every 24h for ${plan.days} days.`
+    message: `${plan.name} is now your single active plan! Daily profit $${Number(plan.daily_return || 0).toFixed(2)} every 24h for ${plan.days} days.`
   });
 }
 
@@ -863,8 +896,6 @@ app.post('/api/admin/settings/wallets', requireAdmin, (req, res) => {
   const store = loadStore();
   if (req.body.trc20_wallet !== undefined) store.wallets.TRC20 = String(req.body.trc20_wallet).trim();
   if (req.body.bep20_wallet !== undefined) store.wallets.BEP20 = String(req.body.bep20_wallet).trim();
-  if (req.body.nayapay_number !== undefined) store.wallets.NAYAPAY_NUMBER = String(req.body.nayapay_number).trim();
-  if (req.body.nayapay_title !== undefined) store.wallets.NAYAPAY_TITLE = String(req.body.nayapay_title).trim();
   store.telegram = {
     channel: req.body.telegram_channel !== undefined ? String(req.body.telegram_channel).trim() : store.telegram?.channel || TELEGRAM_CONFIG.channel,
     support: req.body.telegram_support !== undefined ? String(req.body.telegram_support).trim() : store.telegram?.support || TELEGRAM_CONFIG.support
