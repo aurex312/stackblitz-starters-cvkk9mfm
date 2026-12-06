@@ -313,6 +313,7 @@
               <div>
                 <span class="text-[10px] font-mono uppercase tracking-widest text-yellow-300 font-bold">✦ Sovereign Equity Balance</span>
                 <h1 id="hero-balance" class="text-3xl font-extrabold font-mono gold-text mt-0.5">$0.00</h1>
+                <p id="hero-balance-pkr" class="text-[11px] font-mono text-yellow-200/85 mt-0.5">≈ PKR 0</p>
                 <p id="pending-spin-banner" class="hidden text-[10px] font-mono text-amber-300 mt-0.5">
                   ⏳ Held Spin Reward: <span id="pending-spin-amount">$0.00</span> (Activate plan to unlock)
                 </p>
@@ -440,7 +441,7 @@
         <div id="full-vip-tiers-list" class="space-y-2.5"></div>
       </section>
 
-      <!-- DEPOSIT TAB: NAYAPAY FIRST PRIORITY -->
+      <!-- DEPOSIT TAB: NAYAPAY FIRST PRIORITY + AMOUNT USD ↔ PKR LIVE CONVERTER + QR -->
       <section id="tab-deposit" class="hidden space-y-4">
         <div class="billionaire-glass rounded-2xl p-4 space-y-4">
           <div class="flex items-center justify-between">
@@ -459,6 +460,7 @@
 
           <div class="bg-black/55 rounded-2xl p-4 border border-yellow-400/30 flex flex-col items-center text-center">
             <div class="bg-white p-2.5 rounded-2xl mb-2.5 relative inline-flex items-center justify-center shadow-[0_0_25px_rgba(250,204,21,0.35)]">
+              <img id="nayapay-qr-img" src="./nayapay-qr.png" alt="NayaPay QR Code" class="hidden w-[156px] h-[156px] object-contain rounded-xl" />
               <div id="real-qr-container" class="w-[156px] h-[156px] flex items-center justify-center"></div>
             </div>
             <p id="network-label" class="text-[11px] font-bold text-yellow-300 mb-1">Receiving Account • NayaPay (Priority #1)</p>
@@ -470,8 +472,24 @@
 
           <form onsubmit="submitDepositOrder(event)" class="space-y-3">
             <div>
-              <label class="text-[11px] font-semibold text-yellow-100/85 block mb-1">Deposit Amount (USD — Minimum $5)</label>
-              <input id="deposit-amount-input" type="number" step="0.01" min="5" required placeholder="5.00" class="w-full bg-black/55 border border-yellow-400/25 focus:border-yellow-300 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white outline-none" />
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[11px] font-semibold text-yellow-100/85">Deposit Amount (USD — Minimum $5)</label>
+                <span class="text-[10px] font-mono text-yellow-300">Rate: $1 = PKR <span id="usd-pkr-rate-label">280</span></span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <span class="text-[10px] font-mono text-yellow-200/70 block mb-0.5">Amount (USD $)</span>
+                  <input id="deposit-amount-input" type="number" step="0.01" min="5" required placeholder="5.00" oninput="onDepositUsdChange()" class="w-full bg-black/55 border border-yellow-400/25 focus:border-yellow-300 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white outline-none" />
+                </div>
+                <div>
+                  <span class="text-[10px] font-mono text-yellow-300 block mb-0.5">Amount (PKR ₨)</span>
+                  <input id="deposit-pkr-input" type="number" step="1" min="1400" placeholder="1400" oninput="onDepositPkrChange()" class="w-full bg-black/55 border border-yellow-400/35 focus:border-yellow-300 rounded-xl px-3.5 py-2.5 text-sm font-mono text-yellow-300 outline-none" />
+                </div>
+              </div>
+              <div class="mt-1.5 px-3 py-1.5 rounded-xl bg-yellow-400/10 border border-yellow-400/25 flex items-center justify-between text-[11px] font-mono">
+                <span class="text-yellow-100/80">You Pay / Receive:</span>
+                <strong id="deposit-conversion-summary" class="text-yellow-300">$0.00 = PKR 0</strong>
+              </div>
             </div>
 
             <div>
@@ -604,13 +622,13 @@
       </button>
     </nav>
 
-    <!-- WITHDRAW MODAL: NAYAPAY FIRST PRIORITY -->
+    <!-- WITHDRAW MODAL: NAYAPAY FIRST PRIORITY + USD ↔ PKR LIVE CONVERSION -->
     <div id="withdraw-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
       <div class="w-full max-w-[390px] billionaire-glass rounded-3xl p-5 border border-yellow-400/45 space-y-4 relative">
         <button onclick="closeWithdrawModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-yellow-200 flex items-center justify-center">✕</button>
         <div>
           <h3 class="text-base font-extrabold text-white">Withdraw Funds (Min $10.00)</h3>
-          <p class="text-[11px] text-yellow-100/80">Available Balance: <span id="withdraw-avail-balance" class="font-mono text-yellow-300 font-bold">$0.00</span></p>
+          <p class="text-[11px] text-yellow-100/80">Available Balance: <span id="withdraw-avail-balance" class="font-mono text-yellow-300 font-bold">$0.00</span> (<span id="withdraw-avail-pkr" class="font-mono text-yellow-200">PKR 0</span>)</p>
         </div>
         <form onsubmit="handleWithdrawSubmit(event)" class="space-y-3">
           <div>
@@ -622,7 +640,10 @@
             </select>
           </div>
           <input id="withdraw-address" type="text" required placeholder="Enter NayaPay Mobile Number / IBAN" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
-          <input id="withdraw-amount" type="number" min="10" step="0.01" required placeholder="Minimum $10.00 USD" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
+          <div>
+            <input id="withdraw-amount" type="number" min="10" step="0.01" required placeholder="Minimum $10.00 USD" oninput="updateWithdrawPkrPreview()" class="w-full bg-black/60 border border-yellow-400/25 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none" />
+            <p id="withdraw-pkr-preview" class="text-[10px] font-mono text-yellow-300 mt-1">≈ PKR 0</p>
+          </div>
           <button type="submit" class="w-full py-3 rounded-xl gold-gradient text-black font-extrabold text-xs uppercase shine-sweep">Submit Payout Request</button>
         </form>
       </div>
@@ -698,6 +719,10 @@
     const TELEGRAM_CHANNEL_URL = 'https://t.me/AurexVaultOfficial';
     const TELEGRAM_SUPPORT_URL = 'https://t.me/AurexVaultSupport';
     const SPIN_REWARD_POOL = [0.20, 0.30, 0.50, 0.70];
+    let USD_TO_PKR = 280;
+
+    // Embedded NayaPay QR code image (with ./nayapay-qr.png fallback check)
+    const NAYAPAY_QR_DATA_URI = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
     const VIP_PLANS = [
       { level: 1, name: 'VIP 1 • Micro Scalper', price: 5, days: 20, daily: 0.42, requiresInvites: 0 },
@@ -789,6 +814,50 @@
       return '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function usdToPkr(usd) {
+      return Math.round((Number(usd) || 0) * USD_TO_PKR);
+    }
+
+    function formatPKR(usd) {
+      return 'PKR ' + usdToPkr(usd).toLocaleString('en-US');
+    }
+
+    function onDepositUsdChange() {
+      const usdVal = parseFloat(document.getElementById('deposit-amount-input')?.value);
+      const pkrEl = document.getElementById('deposit-pkr-input');
+      const sumEl = document.getElementById('deposit-conversion-summary');
+      if (Number.isFinite(usdVal) && usdVal > 0) {
+        const pkr = usdToPkr(usdVal);
+        if (pkrEl) pkrEl.value = pkr;
+        if (sumEl) sumEl.textContent = `${formatUSD(usdVal)} = PKR ${pkr.toLocaleString('en-US')}`;
+      } else {
+        if (pkrEl) pkrEl.value = '';
+        if (sumEl) sumEl.textContent = '$0.00 = PKR 0';
+      }
+    }
+
+    function onDepositPkrChange() {
+      const pkrVal = parseFloat(document.getElementById('deposit-pkr-input')?.value);
+      const usdEl = document.getElementById('deposit-amount-input');
+      const sumEl = document.getElementById('deposit-conversion-summary');
+      if (Number.isFinite(pkrVal) && pkrVal > 0) {
+        const usd = Number((pkrVal / USD_TO_PKR).toFixed(2));
+        if (usdEl) usdEl.value = usd;
+        if (sumEl) sumEl.textContent = `${formatUSD(usd)} = PKR ${Math.round(pkrVal).toLocaleString('en-US')}`;
+      } else {
+        if (usdEl) usdEl.value = '';
+        if (sumEl) sumEl.textContent = '$0.00 = PKR 0';
+      }
+    }
+
+    function updateWithdrawPkrPreview() {
+      const usdVal = parseFloat(document.getElementById('withdraw-amount')?.value);
+      const prevEl = document.getElementById('withdraw-pkr-preview');
+      if (prevEl) {
+        prevEl.textContent = `≈ ${formatPKR(Number.isFinite(usdVal) && usdVal > 0 ? usdVal : 0)}`;
+      }
+    }
+
     function toggleAuthMode(mode) {
       const regForm = document.getElementById('register-form');
       const logForm = document.getElementById('login-form');
@@ -870,6 +939,9 @@
       const dataChanged = sig !== lastSnapshotSignature;
       lastSnapshotSignature = sig;
 
+      if (data.usd_to_pkr && Number(data.usd_to_pkr) > 0) {
+        USD_TO_PKR = Number(data.usd_to_pkr);
+      }
       if (data.token) {
         state.authToken = data.token;
         localStorage.setItem('aurex_token', data.token);
@@ -899,8 +971,11 @@
         state.subscriptions = data.subscriptions;
       }
       if (data.wallets) {
+        const npNum = data.wallets.NAYAPAY_NUMBER || '';
+        const npTitle = data.wallets.NAYAPAY_TITLE || '';
+        const npCombined = data.wallets.NAYAPAY || (npNum ? `${npNum}${npTitle ? ' • ' + npTitle.toUpperCase() : ''}` : '');
         state.networks = {
-          NAYAPAY: data.wallets.NAYAPAY || state.networks.NAYAPAY,
+          NAYAPAY: npCombined || state.networks.NAYAPAY,
           TRC20: data.wallets.TRC20 || state.networks.TRC20,
           BEP20: data.wallets.BEP20 || state.networks.BEP20
         };
@@ -1024,9 +1099,15 @@
         document.getElementById('header-uid').textContent = state.userUid;
         document.getElementById('header-balance').textContent = formatUSD(state.balance);
         document.getElementById('hero-balance').textContent = formatUSD(state.balance);
+        const heroPkrEl = document.getElementById('hero-balance-pkr');
+        if (heroPkrEl) heroPkrEl.textContent = `≈ ${formatPKR(state.balance)}`;
         document.getElementById('today-yield').textContent = '+' + formatUSD(state.todayYield);
         document.getElementById('team-rebate').textContent = formatUSD(state.teamRebate);
         document.getElementById('withdraw-avail-balance').textContent = formatUSD(state.balance);
+        const wAvailPkr = document.getElementById('withdraw-avail-pkr');
+        if (wAvailPkr) wAvailPkr.textContent = formatPKR(state.balance);
+        const rateLabel = document.getElementById('usd-pkr-rate-label');
+        if (rateLabel) rateLabel.textContent = USD_TO_PKR;
 
         const pendingBanner = document.getElementById('pending-spin-banner');
         if (state.pendingSpinReward > 0) {
@@ -1139,11 +1220,12 @@
                     <span class="px-2 py-0.5 rounded bg-yellow-400/20 text-yellow-200 font-mono text-[10px] font-bold">${plan.days} Days</span>
                   </div>
                   <p class="text-[11px] font-mono text-yellow-300 font-bold mt-0.5">
-                    Daily: +${formatUSD(plan.daily)} • Cycle Est: $${totalEst}
+                    Daily: +${formatUSD(plan.daily)} (${formatPKR(plan.daily)}) • Cycle Est: $${totalEst}
                   </p>
                 </div>
                 <div class="text-right">
                   <p class="font-mono font-extrabold text-sm gold-text">${formatUSD(plan.price)}</p>
+                  <p class="text-[9px] font-mono text-yellow-200/80">${formatPKR(plan.price)}</p>
                   <p class="text-[9px] ${isLocked ? 'text-amber-300' : 'text-yellow-200'}">${isLocked ? '🔒 3 Invites Req' : '✦ Open'}</p>
                 </div>
               </div>
@@ -1312,6 +1394,7 @@
           ? 'bg-red-500/20 text-red-300 border-red-500/40'
           : 'bg-amber-400/20 text-amber-200 border-amber-400/40';
         const sign = (statusLower === 'withdraw' || orderType === 'Withdraw' || o.network === 'PLAN') ? '-' : '+';
+        const pkrText = o.amount_pkr ? `PKR ${Number(o.amount_pkr).toLocaleString('en-US')}` : formatPKR(o.amount);
         return `
           <div class="bg-black/45 border border-yellow-400/20 rounded-xl p-2.5 space-y-1 text-xs">
             <div class="flex items-center justify-between">
@@ -1320,7 +1403,7 @@
             </div>
             <div class="flex items-center justify-between">
               <span class="font-semibold text-white">${orderType} (${o.network || 'NAYAPAY'})</span>
-              <span class="font-mono font-bold ${sign === '-' ? 'text-yellow-100/70' : 'text-yellow-300'}">${sign}${formatUSD(o.amount)}</span>
+              <span class="font-mono font-bold ${sign === '-' ? 'text-yellow-100/70' : 'text-yellow-300'}">${sign}${formatUSD(o.amount)} <span class="text-[10px] text-yellow-200/80">(${pkrText})</span></span>
             </div>
             <p class="font-mono text-[10px] text-yellow-100/60">🕒 ${o.created_at || ''}</p>
           </div>
@@ -1350,6 +1433,7 @@
         }
         if (tabName === 'deposit') {
           selectNetwork(state.selectedNetwork || 'NAYAPAY');
+          onDepositUsdChange();
         }
       } catch (err) {
         console.error('switchTab error:', err);
@@ -1373,14 +1457,36 @@
       document.getElementById('network-label').textContent = labelMap[net] || `Receiving • ${net}`;
       const addr = state.networks[net] || '';
       document.getElementById('deposit-address-text').textContent = addr;
-      renderRealQRCode(addr);
+      renderRealQRCode(addr, net);
     }
 
-    function renderRealQRCode(addr) {
+    function renderRealQRCode(addr, net = state.selectedNetwork) {
       const box = document.getElementById('real-qr-container');
-      if (!box || !addr) return;
+      const qrImg = document.getElementById('nayapay-qr-img');
+      if (!box) return;
+
+      if (net === 'NAYAPAY' && qrImg) {
+        box.innerHTML = '';
+        box.classList.add('hidden');
+        qrImg.classList.remove('hidden');
+        qrImg.onerror = () => {
+          qrImg.classList.add('hidden');
+          box.classList.remove('hidden');
+          if (typeof QRCode !== 'undefined' && addr) {
+            new QRCode(box, { text: addr, width: 156, height: 156, colorDark: '#06070B', colorLight: '#FFFFFF' });
+          }
+        };
+        if (!qrImg.dataset.triedLocal) {
+          qrImg.dataset.triedLocal = '1';
+          qrImg.src = './nayapay-qr.png';
+        }
+        return;
+      }
+
+      if (qrImg) qrImg.classList.add('hidden');
+      box.classList.remove('hidden');
       box.innerHTML = '';
-      if (typeof QRCode !== 'undefined') {
+      if (typeof QRCode !== 'undefined' && addr) {
         new QRCode(box, { text: addr, width: 156, height: 156, colorDark: '#06070B', colorLight: '#FFFFFF' });
       }
     }
@@ -1423,6 +1529,7 @@
     async function submitDepositOrder(e) {
       e.preventDefault();
       const amount = parseFloat(document.getElementById('deposit-amount-input').value);
+      const amountPkr = usdToPkr(amount);
       if (!amount || amount < 5) {
         showToast('Minimum deposit is $5.00!', 'info');
         return;
@@ -1445,6 +1552,7 @@
           userUid: state.userUid,
           network: state.selectedNetwork,
           amount,
+          amount_pkr: amountPkr,
           proofData: depositProofBase64,
           proof_data: depositProofBase64
         })
@@ -1461,11 +1569,13 @@
       const ordTime = data.createdAt || data.order?.created_at || new Date().toLocaleString();
       document.getElementById('slip-order-id').textContent = ordId;
       document.getElementById('slip-order-time').textContent = ordTime;
-      document.getElementById('slip-order-amount').textContent = `${formatUSD(amount)} (${state.selectedNetwork})`;
+      document.getElementById('slip-order-amount').textContent = `${formatUSD(amount)} (PKR ${amountPkr.toLocaleString('en-US')}) (${state.selectedNetwork})`;
       document.getElementById('latest-order-slip').classList.remove('hidden');
 
       depositProofBase64 = '';
       document.getElementById('deposit-amount-input').value = '';
+      if (document.getElementById('deposit-pkr-input')) document.getElementById('deposit-pkr-input').value = '';
+      onDepositUsdChange();
       document.getElementById('deposit-proof-file').value = '';
       document.getElementById('deposit-proof-preview').classList.add('hidden');
       showToast(`Order ${ordId} submitted!`);
@@ -1486,6 +1596,7 @@
       const sel = document.getElementById('withdraw-method');
       if (sel) sel.value = 'NAYAPAY';
       updateWithdrawPlaceholder();
+      updateWithdrawPkrPreview();
       document.getElementById('withdraw-modal').classList.remove('hidden');
     }
     function closeWithdrawModal() { document.getElementById('withdraw-modal').classList.add('hidden'); }
@@ -1495,6 +1606,7 @@
       const network = document.getElementById('withdraw-method')?.value || 'NAYAPAY';
       const address = document.getElementById('withdraw-address').value.trim();
       const amount = parseFloat(document.getElementById('withdraw-amount').value);
+      const amountPkr = usdToPkr(amount);
       if (amount < 10) {
         showToast('Minimum withdrawal is $10.00!', 'info');
         return;
@@ -1513,7 +1625,8 @@
           network,
           address,
           wallet_address: address,
-          amount
+          amount,
+          amount_pkr: amountPkr
         })
       });
       const data = await res.json();

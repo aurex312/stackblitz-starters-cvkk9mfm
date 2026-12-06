@@ -25,7 +25,6 @@ const DEFAULT_VIP_PLANS = [
   { level: 9, name: 'VIP 9 • Imperial Apex', amount: 5000, days: 30, daily_return: 680.0, min_invites: 3 }
 ];
 
-// First Priority: NayaPay (03256098796 • sooba khan), followed by TRC20 and BEP20
 const DEFAULT_WALLETS = {
   PRIORITY_METHOD: 'NAYAPAY',
   NAYAPAY_NUMBER: process.env.NAYAPAY_NUMBER || '03256098796',
@@ -54,15 +53,10 @@ function format24HourTimestamp(dateInput = new Date()) {
   return `${yyyy}-${mm}-${dd} ${hh}:${min}:${sec}`;
 }
 
-function buildOrderedWallets(walletsObj = {}) {
-  const merged = { ...DEFAULT_WALLETS, ...(walletsObj || {}) };
-  return {
-    PRIORITY_METHOD: 'NAYAPAY',
-    NAYAPAY_NUMBER: merged.NAYAPAY_NUMBER || DEFAULT_WALLETS.NAYAPAY_NUMBER,
-    NAYAPAY_TITLE: merged.NAYAPAY_TITLE || DEFAULT_WALLETS.NAYAPAY_TITLE,
-    TRC20: merged.TRC20 || DEFAULT_WALLETS.TRC20,
-    BEP20: merged.BEP20 || DEFAULT_WALLETS.BEP20
-  };
+function toPkr(usdAmount, rate = USD_TO_PKR) {
+  const num = Number(usdAmount || 0);
+  if (!Number.isFinite(num)) return 0;
+  return Number((num * Number(rate || USD_TO_PKR)).toFixed(0));
 }
 
 function createInitialStore(existingPlans = null, existingWallets = null, existingTelegram = null) {
@@ -75,7 +69,7 @@ function createInitialStore(existingPlans = null, existingWallets = null, existi
       Array.isArray(existingPlans) && existingPlans.length
         ? existingPlans.map((p) => ({ ...p }))
         : DEFAULT_VIP_PLANS.map((p) => ({ ...p })),
-    wallets: buildOrderedWallets(existingWallets),
+    wallets: { ...DEFAULT_WALLETS, ...(existingWallets || {}) },
     telegram: { ...TELEGRAM_CONFIG, ...(existingTelegram || {}) },
     users: [],
     orders: [],
@@ -108,7 +102,10 @@ function loadStore() {
       ...initial,
       ...parsed,
       vip_plans: plans,
-      wallets: buildOrderedWallets(parsed.wallets),
+      wallets: {
+        ...DEFAULT_WALLETS,
+        ...(parsed.wallets || {})
+      },
       telegram: {
         ...TELEGRAM_CONFIG,
         ...(parsed.telegram || {})
@@ -220,9 +217,12 @@ function activateSubscriptionForUser(store, user, plan, customAmount = null, cus
     vip_level: Number(plan.level),
     plan_name: plan.name,
     amount: cost,
+    amount_pkr: toPkr(cost),
     days,
     daily_return: dailyReturn,
+    daily_return_pkr: toPkr(dailyReturn),
     earned_total: 0,
+    earned_total_pkr: 0,
     status: 'active',
     last_profit_at: nowIso,
     created_at_iso: nowIso,
@@ -251,6 +251,7 @@ function settleDueVipProfits(store) {
           user.balance = Number((Number(user.balance || 0) + earned).toFixed(2));
           user.today_yield = Number((Number(user.today_yield || 0) + earned).toFixed(2));
           sub.earned_total = Number((Number(sub.earned_total || 0) + earned).toFixed(2));
+          sub.earned_total_pkr = toPkr(sub.earned_total);
           changed = true;
         }
         sub.last_profit_at = new Date(lastSettledMs + cycles * oneDayMs).toISOString();
@@ -279,6 +280,9 @@ function getUserSubscriptionsWithDaysLeft(store, userId) {
         : Math.max(0, Math.ceil((expiresMs - nowMs) / oneDayMs));
       return {
         ...s,
+        amount_pkr: toPkr(s.amount),
+        daily_return_pkr: toPkr(s.daily_return),
+        earned_total_pkr: toPkr(s.earned_total),
         days_left: daysLeft
       };
     });
@@ -296,6 +300,11 @@ function sanitizeUser(store, user) {
         String(o.status).toLowerCase() === 'approved'
     );
 
+  const balanceUsd = Number(user.balance || 0);
+  const todayYieldUsd = Number(user.today_yield || 0);
+  const teamRebateUsd = Number(user.team_rebate || 0);
+  const pendingSpinUsd = Number(user.pending_spin_reward || 0);
+
   return {
     id: user.id,
     user_uid: user.user_uid,
@@ -311,12 +320,17 @@ function sanitizeUser(store, user) {
     has_deposited: hasDeposited,
     first_deposit_done: hasDeposited,
     has_active_plan: Boolean(activeSub),
-    pending_spin_reward: Number(user.pending_spin_reward || 0),
+    pending_spin_reward: pendingSpinUsd,
+    pending_spin_reward_pkr: toPkr(pendingSpinUsd),
     channel_reward_claimed: Boolean(user.channel_reward_claimed),
     telegram_username: user.telegram_username || '',
-    balance: Number(user.balance || 0),
-    today_yield: Number(user.today_yield || 0),
-    team_rebate: Number(user.team_rebate || 0),
+    balance: balanceUsd,
+    balance_pkr: toPkr(balanceUsd),
+    today_yield: todayYieldUsd,
+    today_yield_pkr: toPkr(todayYieldUsd),
+    team_rebate: teamRebateUsd,
+    team_rebate_pkr: toPkr(teamRebateUsd),
+    usd_to_pkr_rate: USD_TO_PKR,
     vip_level: Number(user.vip_level || 0),
     plan_days_left: activeSub ? activeSub.days_left : Number(user.plan_days_left || 0),
     created_at: format24HourTimestamp(user.created_at_iso || user.created_at)
@@ -328,7 +342,11 @@ function getPlansForUser(store, user) {
   return store.vip_plans.map((p) => ({
     ...p,
     price: Number(p.amount),
+    price_pkr: toPkr(p.amount),
+    amount_pkr: toPkr(p.amount),
     daily: Number(p.daily_return),
+    daily_pkr: toPkr(p.daily_return),
+    daily_return_pkr: toPkr(p.daily_return),
     requiresInvites: Number(p.min_invites || 0),
     unlocked: invites >= Number(p.min_invites || 0)
   }));
@@ -343,6 +361,7 @@ function buildUserPayload(store, user) {
       ...o,
       order_id: o.order_code || o.order_id,
       order_type: o.order_type || (o.type === 'withdraw' ? 'Withdraw' : 'Deposit'),
+      amount_pkr: toPkr(o.amount, o.usd_to_pkr_rate || USD_TO_PKR),
       created_at: format24HourTimestamp(o.created_at_iso || o.created_at)
     }));
 
@@ -352,7 +371,7 @@ function buildUserPayload(store, user) {
     vip_plans: getPlansForUser(store, user),
     subscriptions: getUserSubscriptionsWithDaysLeft(store, user.id),
     orders: userOrders,
-    wallets: buildOrderedWallets(store.wallets),
+    wallets: store.wallets || DEFAULT_WALLETS,
     usd_to_pkr: USD_TO_PKR,
     telegram: store.telegram || TELEGRAM_CONFIG
   };
@@ -395,7 +414,16 @@ setInterval(() => {
   }
 }, 60 * 1000);
 
-// ================= AUTH & SESSION ROUTES =================
+// ================= CURRENCY & AUTH & SESSION ROUTES =================
+
+app.get('/api/currency/rate', (req, res) => {
+  const amountUsd = Number(req.query.usd || req.query.amount || 0);
+  return res.json({
+    usd_to_pkr: USD_TO_PKR,
+    amount_usd: Number.isFinite(amountUsd) ? Number(amountUsd.toFixed(2)) : 0,
+    amount_pkr: Number.isFinite(amountUsd) ? toPkr(amountUsd) : 0
+  });
+});
 
 app.post('/api/auth/register', (req, res) => {
   const fullName = String(req.body.fullName || req.body.full_name || '').trim();
@@ -504,7 +532,7 @@ app.get('/api/user/profile', (req, res) => {
 app.get('/api/vip/plans', (req, res) => {
   const store = loadStore();
   const user = findUserFromRequest(store, req);
-  return res.json({ plans: getPlansForUser(store, user) });
+  return res.json({ plans: getPlansForUser(store, user), usd_to_pkr: USD_TO_PKR });
 });
 
 // ================= VIP PLANS & HARVEST ROUTES =================
@@ -534,7 +562,7 @@ function handlePlanActivation(req, res) {
   const cost = Number(plan.amount || 0);
   if (Number(user.balance || 0) < cost) {
     return res.status(400).json({
-      error: `Insufficient balance ($${Number(user.balance || 0).toFixed(2)}). Please deposit $${cost.toFixed(2)} first.`
+      error: `Insufficient balance ($${Number(user.balance || 0).toFixed(2)} / PKR ${toPkr(user.balance).toLocaleString()}). Please deposit $${cost.toFixed(2)} (PKR ${toPkr(cost).toLocaleString()}) first.`
     });
   }
 
@@ -547,9 +575,11 @@ function handlePlanActivation(req, res) {
     plan: {
       ...plan,
       price: cost,
-      daily: Number(plan.daily_return || 0)
+      price_pkr: toPkr(cost),
+      daily: Number(plan.daily_return || 0),
+      daily_pkr: toPkr(plan.daily_return || 0)
     },
-    message: `${plan.name} activated! Daily profit $${Number(plan.daily_return || 0).toFixed(2)} every 24h for ${plan.days} days.`
+    message: `${plan.name} activated! Daily profit $${Number(plan.daily_return || 0).toFixed(2)} (PKR ${toPkr(plan.daily_return || 0).toLocaleString()}) every 24h for ${plan.days} days.`
   });
 }
 
@@ -578,6 +608,7 @@ app.post('/api/rewards/claim', (req, res) => {
 
   return res.json({
     claimedAmount,
+    claimedAmountPkr: toPkr(claimedAmount),
     ...buildUserPayload(store, user)
   });
 });
@@ -620,7 +651,8 @@ app.post('/api/spin/play', (req, res) => {
   saveStore(store);
   return res.json({
     reward,
-    message: `Won $${reward.toFixed(2)}!`,
+    reward_pkr: toPkr(reward),
+    message: `Won $${reward.toFixed(2)} (PKR ${toPkr(reward).toLocaleString()})!`,
     ...buildUserPayload(store, user)
   });
 });
@@ -648,11 +680,12 @@ app.post('/api/rewards/channel-join', (req, res) => {
   saveStore(store);
   return res.json({
     reward: 0.5,
+    reward_pkr: toPkr(0.5),
     ...buildUserPayload(store, user)
   });
 });
 
-// ================= DEPOSIT & WITHDRAW ORDERS (24-HOUR TIME, NAYAPAY FIRST PRIORITY) =================
+// ================= DEPOSIT & WITHDRAW ORDERS (24-HOUR TIME, USD + PKR) =================
 
 app.post('/api/orders/deposit', (req, res) => {
   const store = loadStore();
@@ -661,13 +694,20 @@ app.post('/api/orders/deposit', (req, res) => {
   const user = findUserFromRequest(store, req);
   if (!user) return res.status(404).json({ error: 'User not found.' });
 
-  const amount = Number(req.body.amount);
+  const rawUsd = Number(req.body.amount);
+  const rawPkr = Number(req.body.amount_pkr || req.body.pkrAmount);
+  const amount = Number.isFinite(rawUsd) && rawUsd > 0
+    ? rawUsd
+    : Number.isFinite(rawPkr) && rawPkr > 0
+    ? Number((rawPkr / USD_TO_PKR).toFixed(2))
+    : NaN;
+
   const network = String(req.body.network || 'NAYAPAY').trim().toUpperCase();
   const proofData = String(req.body.proofData || req.body.proof_data || '').trim();
   const selectedVipLevel = req.body.vip_level || req.body.level || null;
 
   if (!Number.isFinite(amount) || amount < 5) {
-    return res.status(400).json({ error: 'Minimum deposit is $5.00.' });
+    return res.status(400).json({ error: `Minimum deposit is $5.00 (PKR ${toPkr(5).toLocaleString()}).` });
   }
   if (!proofData) {
     return res.status(400).json({ error: 'Payment screenshot is required.' });
@@ -676,7 +716,8 @@ app.post('/api/orders/deposit', (req, res) => {
   const nowIso = new Date().toISOString();
   const createdAt24h = format24HourTimestamp(nowIso);
   const orderCode = `DEP-${String(store.nextOrderId).padStart(5, '0')}`;
-  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
+  const amountUsdRounded = Number(amount.toFixed(2));
+  const amountPkr = toPkr(amountUsdRounded);
 
   const order = {
     id: store.nextOrderId++,
@@ -687,7 +728,7 @@ app.post('/api/orders/deposit', (req, res) => {
     type: 'deposit',
     order_type: 'Deposit',
     network,
-    amount: Number(amount.toFixed(2)),
+    amount: amountUsdRounded,
     amount_pkr: amountPkr,
     usd_to_pkr_rate: USD_TO_PKR,
     selected_vip_level: selectedVipLevel ? Number(selectedVipLevel) : null,
@@ -703,6 +744,9 @@ app.post('/api/orders/deposit', (req, res) => {
   return res.json({
     orderId: orderCode,
     createdAt: createdAt24h,
+    amountUsd: amountUsdRounded,
+    amountPkr,
+    usdToPkrRate: USD_TO_PKR,
     order,
     ...buildUserPayload(store, user)
   });
@@ -715,13 +759,20 @@ app.post('/api/orders/withdraw', (req, res) => {
   const user = findUserFromRequest(store, req);
   if (!user) return res.status(404).json({ error: 'User not found.' });
 
-  const amount = Number(req.body.amount);
+  const rawUsd = Number(req.body.amount);
+  const rawPkr = Number(req.body.amount_pkr || req.body.pkrAmount);
+  const amount = Number.isFinite(rawUsd) && rawUsd > 0
+    ? rawUsd
+    : Number.isFinite(rawPkr) && rawPkr > 0
+    ? Number((rawPkr / USD_TO_PKR).toFixed(2))
+    : NaN;
+
   const network = String(req.body.network || 'NAYAPAY').trim().toUpperCase();
   const accountTitle = String(req.body.accountTitle || req.body.account_title || '').trim();
   const walletAddress = String(req.body.address || req.body.wallet_address || '').trim();
 
   if (!Number.isFinite(amount) || amount < 10) {
-    return res.status(400).json({ error: 'Minimum withdrawal is $10.00.' });
+    return res.status(400).json({ error: `Minimum withdrawal is $10.00 (PKR ${toPkr(10).toLocaleString()}).` });
   }
   if (!walletAddress) {
     return res.status(400).json({ error: 'Destination wallet or account number is required.' });
@@ -730,12 +781,13 @@ app.post('/api/orders/withdraw', (req, res) => {
     return res.status(400).json({ error: 'Insufficient balance for withdrawal.' });
   }
 
-  user.balance = Number((Number(user.balance || 0) - amount).toFixed(2));
+  const amountUsdRounded = Number(amount.toFixed(2));
+  user.balance = Number((Number(user.balance || 0) - amountUsdRounded).toFixed(2));
 
   const nowIso = new Date().toISOString();
   const createdAt24h = format24HourTimestamp(nowIso);
   const orderCode = `WDR-${String(store.nextOrderId).padStart(5, '0')}`;
-  const amountPkr = Number((amount * USD_TO_PKR).toFixed(0));
+  const amountPkr = toPkr(amountUsdRounded);
 
   const order = {
     id: store.nextOrderId++,
@@ -748,7 +800,7 @@ app.post('/api/orders/withdraw', (req, res) => {
     network,
     account_title: accountTitle,
     wallet_address: walletAddress,
-    amount: Number(amount.toFixed(2)),
+    amount: amountUsdRounded,
     amount_pkr: amountPkr,
     usd_to_pkr_rate: USD_TO_PKR,
     status: 'pending',
@@ -762,6 +814,9 @@ app.post('/api/orders/withdraw', (req, res) => {
   return res.json({
     orderId: orderCode,
     createdAt: createdAt24h,
+    amountUsd: amountUsdRounded,
+    amountPkr,
+    usdToPkrRate: USD_TO_PKR,
     order,
     ...buildUserPayload(store, user)
   });
@@ -856,14 +911,19 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
       ...o,
       order_id: o.order_code || o.order_id,
       order_type: o.order_type || (o.type === 'withdraw' ? 'Withdraw' : 'Deposit'),
+      amount_pkr: toPkr(o.amount, o.usd_to_pkr_rate || USD_TO_PKR),
       created_at: format24HourTimestamp(o.created_at_iso || o.created_at)
     }));
 
   return res.json({
     users,
     orders,
-    plans: store.vip_plans,
-    wallets: buildOrderedWallets(store.wallets),
+    plans: store.vip_plans.map((p) => ({
+      ...p,
+      amount_pkr: toPkr(p.amount),
+      daily_return_pkr: toPkr(p.daily_return)
+    })),
+    wallets: store.wallets || DEFAULT_WALLETS,
     usd_to_pkr: USD_TO_PKR,
     telegram: store.telegram || TELEGRAM_CONFIG
   });
@@ -871,11 +931,11 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
 
 app.post('/api/admin/settings/wallets', requireAdmin, (req, res) => {
   const store = loadStore();
-  if (req.body.nayapay_number !== undefined) store.wallets.NAYAPAY_NUMBER = String(req.body.nayapay_number).trim();
-  if (req.body.nayapay_title !== undefined) store.wallets.NAYAPAY_TITLE = String(req.body.nayapay_title).trim();
   if (req.body.trc20_wallet !== undefined) store.wallets.TRC20 = String(req.body.trc20_wallet).trim();
   if (req.body.bep20_wallet !== undefined) store.wallets.BEP20 = String(req.body.bep20_wallet).trim();
-  store.wallets = buildOrderedWallets(store.wallets);
+  if (req.body.nayapay_number !== undefined) store.wallets.NAYAPAY_NUMBER = String(req.body.nayapay_number).trim();
+  if (req.body.nayapay_title !== undefined) store.wallets.NAYAPAY_TITLE = String(req.body.nayapay_title).trim();
+  store.wallets.PRIORITY_METHOD = 'NAYAPAY';
   store.telegram = {
     channel: req.body.telegram_channel !== undefined ? String(req.body.telegram_channel).trim() : store.telegram?.channel || TELEGRAM_CONFIG.channel,
     support: req.body.telegram_support !== undefined ? String(req.body.telegram_support).trim() : store.telegram?.support || TELEGRAM_CONFIG.support
@@ -1040,7 +1100,7 @@ app.post('/api/admin/orders/:orderId/action', requireAdmin, (req, res) => {
   }
 
   saveStore(store);
-  return res.json({ order });
+  return res.json({ order: { ...order, amount_pkr: toPkr(order.amount, order.usd_to_pkr_rate || USD_TO_PKR) } });
 });
 
 app.post('/api/admin/users/:userId/balance', requireAdmin, (req, res) => {
